@@ -79,7 +79,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 | 1 | When neither user nor model speaks, the plugin does nothing | No timers, no background polling, no proactive messages; only the `agent/pre-step` hook fires on "you sent a message" |
 | 2 | Check the ledger only once, right before the model speaks | Only on the first step of a turn (`step === 1`) with a real user message (`source.kind === 'user'`); intermediate tool-call steps are skipped |
 | 3 | If nothing is due, inject **nothing at all** — not even a "no reminders" line | Empty due-set returns the original decision untouched; zero extra tokens |
-| 4 | No runtime model calls, no model-facing self-inspection tools | The only token spend is the "Summarize" action you click yourself, with an explicit cost confirmation before sending |
+| 4 | No runtime model calls; no model-callable tools registered by default | The only token spend is the "Summarize" action you click yourself, with an explicit cost confirmation before sending. The one exception: enabling "AI Notes" registers the `ai_note` tool, which can only add memos (see AI Notes) |
 
 ### What it does
 
@@ -688,7 +688,7 @@ No dependency. dsh-carpool provides no tools and proxies no calls — it does ex
 | Deleted entries referenced in scopes | Clear/delete also removes their ids from `scopes`/`states` — no dangling references |
 | One draft box | Only one draft record at a time (new summarize/import replaces it); a yellow banner in the dialog says so |
 | DSH versions | Actually installed and verified on 0.2.2-rc.3; since 0.2.2-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one — compatible); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed |
-| Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model add/remove entries itself |
+| Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model edit or remove existing entries itself (the one exception is `ai_note` after a human enables AI Notes: it can only add memos, under stricter validation) |
 
 ---
 
