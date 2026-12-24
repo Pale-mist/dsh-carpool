@@ -1633,3 +1633,28 @@ test('手填草稿：设置页工具栏「自己填（免费）」与草稿箱/�
   await settle()
   assert.equal(server.entries.find((e) => e.id === 'p2').line, '手填来自工具栏')
 })
+
+test('手填草稿：草稿箱按钮常驻；空箱点开显示两条装货路径，自己填一路走通', async () => {
+  fresh()
+  await settle()
+  // 草稿箱是空的，但按钮依然常驻（不再凭空消失）
+  const boxBtn = button('草稿箱')
+  assert.ok(boxBtn, '空草稿箱时按钮也应显示')
+  await clickNode(boxBtn)
+  renderApp()
+  assert.ok(treeText().includes('草稿箱是空的'), '空箱要有明确提示')
+  // 走「自己填」路径
+  await click('自己填（免费）——给没写「一句话」的插件手动补')
+  renderApp()
+  const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
+  assert.equal(inputs.length, 1, '直达手填列表（p2）')
+  change(inputs[0], '空箱也能手填')
+  renderApp()
+  await click('存进草稿箱（免费）')
+  await settle()
+  await draftPickBox('p2').p.onChange({ target: { checked: true } })
+  renderApp()
+  await click('加入顺风车')
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'p2').line, '空箱也能手填')
+})
