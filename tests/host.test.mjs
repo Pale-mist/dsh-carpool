@@ -1426,3 +1426,50 @@ test('AI记：一键清空备忘（入口保留）；注入文本 AI 条目带�
   assert.ok(text.startsWith('【顺风车·AI记】'), `AI 条目应带专属头：${text}`)
   assert.ok(text.includes('你有AI记'))
 }))
+
+// ---------- 手填草稿（免费通道） ----------
+
+test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；空句子/已写入/未知 id 拒收', withTempEnv(async (dir) => {
+  const store = createStore(dir)
+  store.saveEntries([
+    entry({ id: 'p1', name: '插件一', line: '' }),
+    entry({ id: 'p2', name: '插件二', line: '已有句子' }),
+  ])
+  const { ctx, routes } = makeFakeCtx({ bundles: [
+    { name: 'p1', installed: true, availability: 'profile', meta: { title: '插件一' } },
+    { name: 'p2', installed: true, availability: 'profile', meta: { title: '插件二' } },
+  ] })
+  apply(ctx)
+  await tick()
+
+  // 空 items 直接拒绝
+  let r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [] } })
+  assert.equal(r.json.ok, false)
+
+  // 正常生成 + 已写入的拒 + 未知 id 跳过 + 空句子跳过
+  r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [
+    { id: 'p1', line: '自己写的一句话' },
+    { id: 'p2', line: '想覆盖已写的' },
+    { id: 'nope', line: 'x' },
+    { id: 'p1', line: '   ' },
+  ] } })
+  assert.equal(r.json.ok, true)
+  assert.equal(r.json.draft.source, 'manual')
+  assert.equal(r.json.draft.drafts.length, 1)
+  assert.equal(r.json.draft.drafts[0].line, '自己写的一句话')
+  assert.equal(r.json.draft.drafts[0].name, '插件一')
+  assert.equal(store.loadDrafts().drafts[0].line, '自己写的一句话')
+
+  // 再生成一次 → 替换旧草稿（一次只留一份）
+  r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [{ id: 'p1', line: '第二次手填' }] } })
+  assert.equal(r.json.draft.drafts[0].line, '第二次手填')
+
+  // jobId 匹配手动草稿 id → apply 正常写表并扣减草稿箱
+  const jobId = r.json.draft.id
+  r = await callRoute(routes, '/dsh-carpool/summarize/apply', { body: { jobId, drafts: [{ id: 'p1', line: '第二次手填' }] } })
+  assert.equal(r.json.ok, true)
+  const saved = store.load().entries.find((e) => e.id === 'p1')
+  assert.equal(saved.line, '第二次手填')
+  assert.equal(saved.enabled, true)
+  assert.equal(store.loadDrafts(), null, '草稿箱扣空清空')
+}))

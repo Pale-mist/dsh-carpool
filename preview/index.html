@@ -282,6 +282,22 @@
       })
       return { ok: true, draft: db.draft }
     }
+    if (path === '/drafts/manual') {
+      var items = Array.isArray(body.items) ? body.items : []
+      if (items.length === 0) return { ok: false, error: '没有勾选任何条目' }
+      var mDrafts = []
+      items.forEach(function (it) {
+        var e = db.entries.find(function (x) { return x.id === it.id && x.source === 'plugin' && !x.missing })
+        var line = String(it.line || '').replace(/\s+/g, ' ').trim()
+        if (!e || !line) return
+        if (e.line.trim()) return
+        mDrafts.push({ id: e.id, name: e.name, oldLine: e.line, line: line, note: '' })
+      })
+      if (mDrafts.length === 0) return { ok: false, error: '没有能写成草稿的条目' }
+      var mRec = { id: 'manual-' + Date.now(), source: 'manual', sessionId: null, sessionTitle: '手动填写', rewriteAll: false, createdAt: Date.now(), updatedAt: Date.now(), drafts: mDrafts }
+      db.draft = mRec
+      return { ok: true, draft: mRec, drafts: mDrafts }
+    }
     if (path === '/drafts/discard') {
       db.draft = null
       return { ok: true, draft: null }

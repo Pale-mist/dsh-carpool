@@ -11,7 +11,7 @@
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.3-4d6bfe.svg)
-![tests](https://img.shields.io/badge/tests-88%20passed-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-90%20passed-brightgreen.svg)
 
 > Just want to know what it does, how to use it, and whether it costs money — without the technical deep-dive?
 > The docs below are Chinese-only for now, but the [FAQ](#faq) and [feature table](#feature-list) on this page cover the essentials in English.
@@ -112,7 +112,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 | Duplicate entry | Copy one plugin (or local entry) into a new local card (new id, same line, deduped name); for giving the same plugin different lines per conversation |
 | Copy full docs | Reads the plugin's README + description in full to the clipboard, paste into the one-liner (long text saves fine, just costs more tokens) |
 | Summarize | Pick or create a conversation → confirm token cost → real user message sent → await reply → parse JSON drafts → into draft box |
-| Draft box | Persisted to disk; edits auto-save on blur; "Join carpool" writes to the entry table and flips the reminder switch on; "Discard drafts" is two-step confirmed |
+| Draft box | Persisted to disk; edits auto-save on blur; "Join carpool" writes to the entry table and flips the reminder switch on; "Discard drafts" is two-step confirmed; **manual drafts** (free): hand-fill one-liners for scanned-but-unjoined plugins without AI |
 | Import from conversations | Re-parses JSON drafts from old conversation history — no model calls, zero cost |
 | AI Notes (AI记, off by default) | The AI's own memo pad: after human enablement, an `ai_note` tool is registered; the model records "things to remind itself of", delivered back with a `【顺风车·AI记】` marker when due (default 72h); writes are stricter than human ones (≤60 chars, standing-instruction patterns rejected, cooldown ≥24h); the hub entry cannot be disabled/deleted; AI can only write — edit/delete belong to the human |
 | Scan & cleanup | Rescan plugin directory (adds/missing synced); one-click clear of plugin entries (two-step confirm; doesn't uninstall plugins, doesn't touch local entries) |
@@ -254,6 +254,15 @@ Scope and per-conversation state live in `scopes.json` and survive reboots/power
 - "Join carpool" writes checked entries into the table (**fills the one-liner + flips the switch on**) and removes them from the draft box; **until you click, the table is untouched**;
 - "Discard drafts" is **two-step confirmed**: first click becomes "click again to confirm (they will disappear)", second click clears;
 - Red-rule: only **empty lines** are flagged red and blocked from joining; over 40 chars is an orange "costs more" hint that **still joins**; never silently truncated.
+
+### Manual drafts (free channel)
+
+After a rescan, new plugins are "not joined by default" and invisible in the list — before, the only way to give them a one-liner was the token-spending Summarize. Two free paths now:
+
+- **Summarize dialog**: the first step has a "fill them in yourself (free)" button → lists every installed plugin without a one-liner → check, write your own (~40 chars is cheapest) → save to the draft box;
+- **Draft box dialog**: a "fill in yourself (free)" button in the bottom row, same flow.
+
+From the draft box they follow the exact same check / edit / "Join carpool" flow, including the "one draft at a time" rule.
 
 ### Importing drafts from past conversations
 
@@ -563,6 +572,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 | POST | `/summarize/apply` | Join checked drafts into the table (+ decrement draft box) |
 | POST | `/summarize/discard` | Abandon the in-memory job (draft box untouched) |
 | GET | `/drafts` | Read draft box |
+| POST | `/drafts/manual` | Manual drafts: generate drafts for plugins without a one-liner (free) |
 | POST | `/drafts/update` | Edit draft lines (blur-save) |
 | POST | `/drafts/discard` | Clear draft box (two-step confirm in UI) |
 | POST | `/summarize/import` | Import drafts from past conversation history (no model calls) |
@@ -598,11 +608,11 @@ node --test tests/*.test.mjs
 npm test
 ```
 
-Currently: **88 tests, all passing**, three layers:
+Currently: **90 tests, all passing**, three layers:
 
 - `tests/core.test.mjs` (24): 40-char soft-reminder boundaries (long lines saved, never truncated or rejected), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/24h floor/50 cap, ai source and switch normalization, per-source injection markers);
-- `tests/host.test.mjs` (30): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header);
-- `tests/client.test.mjs` (34): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), etc.
+- `tests/host.test.mjs` (31): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header), manual drafts (/drafts/manual generate/replace/over-write rejection/unknown-id skip/apply via jobId match);
+- `tests/client.test.mjs` (35): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), etc.
 
 ### Offline preview (see the UI without installing DSH)
 

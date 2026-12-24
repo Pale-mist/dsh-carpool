@@ -192,6 +192,25 @@ globalThis.fetch = async (url, opts = {}) => {
     }
     return reply({ ok: true, draft: server.draft })
   }
+  if (u === '/dsh-carpool/drafts/manual' && method === 'POST') {
+    const items = Array.isArray(body.items) ? body.items : []
+    const mDrafts = []
+    for (const it of items) {
+      const e = server.entries.find((x) => x.id === it.id && x.source === 'plugin' && !x.missing)
+      const line = String(it.line || '').replace(/\s+/g, ' ').trim()
+      if (!e || !line) continue
+      if (e.line.trim()) continue
+      mDrafts.push({ id: e.id, name: e.name, oldLine: e.line, line, note: '' })
+    }
+    if (mDrafts.length === 0) return reply({ ok: false, error: '没有能写成草稿的条目' })
+    const rec = {
+      id: 'manual-' + (server.manualSeq = (server.manualSeq || 0) + 1),
+      source: 'manual', sessionId: null, sessionTitle: '手动填写', rewriteAll: false,
+      createdAt: Date.now(), updatedAt: Date.now(), drafts: mDrafts,
+    }
+    server.draft = rec
+    return reply({ ok: true, draft: rec, drafts: mDrafts })
+  }
   if (u === '/dsh-carpool/drafts/discard') {
     server.draft = null
     return reply({ ok: true, draft: null })
@@ -1548,4 +1567,43 @@ test('AI记：一键清空备忘两步确认；入口保留、tab 条数归零',
   )
   assert.ok(server.entries.some((e) => e.id === 'ai-note-hub'), '入口保留')
   assert.ok(treeText().includes('AI记（0）'))
+})
+
+test('手填草稿：一键概括弹窗「我自己填」入口 → 勾选扫描到的空句子插件自己写 → 存草稿箱 → 加入', async () => {
+  fresh()
+  await settle()
+  await click('一键概括')
+  await settle()
+  // pick 步骤出现手填入口
+  const myBtn = button('我自己填')
+  assert.ok(myBtn, '一键概括弹窗应有「我自己填」入口')
+  await clickNode(myBtn)
+  renderApp()
+  // 只列「装着但没写一句话」的插件：p2 空 → 列；p1 有句子 → 不列；p3 未安装 → 不列
+  let t = treeText()
+  assert.ok(t.includes('天气查询'), '空句子的插件应出现在手填列表')
+  const boxes = checkboxes().filter((n) => String(n.p.name || '').startsWith('manual-pick-'))
+  assert.equal(boxes.length, 1, '手填列表只有 p2 一行（p1 已有句子、p3 未安装，都不列）')
+  assert.equal(boxes[0].p.checked, true, '默认全选')
+  // 写一句话并保存
+  const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
+  assert.equal(inputs.length, 1)
+  change(inputs[0], '查未来一周天气')
+  renderApp()
+  await click('存进草稿箱（免费）')
+  await settle()
+  const call = server.calls.find((c) => c.url === '/dsh-carpool/drafts/manual')
+  assert.ok(call, '应发手动草稿请求')
+  assert.deepEqual(call.body.items, [{ id: 'p2', line: '查未来一周天气' }])
+  // 进入草稿界面
+  renderApp()
+  assert.ok(treeText().includes('已存进草稿箱（没花 token）'))
+  // 勾选加入顺风车
+  await draftPickBox('p2').p.onChange({ target: { checked: true } })
+  renderApp()
+  await click('加入顺风车')
+  await settle()
+  const p2 = server.entries.find((e) => e.id === 'p2')
+  assert.equal(p2.line, '查未来一周天气', '手填句子写入条目表')
+  assert.equal(p2.enabled, true)
 })
