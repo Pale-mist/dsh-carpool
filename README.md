@@ -1,5 +1,7 @@
 # 顺风车 · dsh-carpool：零感知能力心跳注入
 
+[**English version (英文版说明) → README_EN.md**](README_EN.md)
+
 > **不是提醒器，是让 AI 在该想起来时想起来、该闭嘴时闭嘴的搭车机制。**
 >
 > 顺风车（dsh-carpool）是给 DeepSeek Harness（DSH）做的 **「零感知能力心跳注入」** 插件：你发新消息、模型要开口的前一瞬间，它顺手看一眼本地小账本，把「好久没提过」的本地能力（已装插件 / 你自己记的本事）按固定模板悄悄塞一句进上下文。你不说话它完全不动：没有定时器、没有后台请求、不主动发消息，平时也**不调用任何模型**——零感知、零常驻、运行时零模型开销。
@@ -604,6 +606,8 @@ AI 记下的内容会按冷却反复进入上下文——一旦通道被滥用�
 | POST | `/entry/create` | 新建本地条目 |
 | POST | `/entry/delete` | 删除条目 |
 | POST | `/entries/clear-plugins` | 清空所有插件来源条目（保本地、清范围引用） |
+| POST | `/entries/clear-ai` | 一键清空 AI记备忘（保留「AI记」入口条目） |
+| POST | `/ainote/enable` | 开 / 关 AI记（唯一开关，只能人来点；开=补入口+注册工具，关=摘工具） |
 | POST | `/rescan` | 重扫插件目录 |
 | GET | `/sessions` | 对话列表（标题、时间、是否运行中、是否空白；标题优先问标题服务，兜底读会话投影缓存） |
 | POST | `/try` | 试一次（必须带 `sessionId`，不替你猜） |
@@ -671,7 +675,8 @@ npm test
 dsh-carpool/
 ├── package.json          # 包清单：engines、exports、dsh.bundle / dsh.client 声明
 ├── cordis.patch.yml      # bundle 补丁层：激活宿主半边与网页半边（id: carpool）
-├── README.md             # 本文件（GitHub 规范版说明）
+├── README.md             # 本文件（GitHub 规范版说明，中文）
+├── README_EN.md          # 英文版说明（内容与中文版对应）
 ├── CHANGELOG.md          # 版本记录
 ├── LICENSE               # MIT
 ├── docs/
