@@ -164,12 +164,23 @@
 
 **要求**：DeepSeek Harness `>= 0.2.2-rc.3`；Node.js `>= 22`。
 
+### 方式一：npm 安装（推荐，一条命令，免构建审批）
+
 ```bash
-# 在 DSH 的 profile 下安装（把 desktop 换成你的 profile 名）
-dsh plugin --profile desktop add /path/to/dsh-carpool
+# 把 web 换成你的 profile 名
+dsh plugin --profile web add dsh-carpool
 ```
 
-或把本仓库目录放到 `<DSH profile>/node_modules/dsh-carpool`（会被 `cordis.patch.yml` 以 `id: carpool` 激活）。
+npm 包是预构建的，不需要 Git、不需要授权构建脚本、可锁定版本；后续升级重新执行同一命令即可。
+
+### 方式二：GitHub 源码安装
+
+```bash
+git clone https://github.com/Pale-mist/dsh-carpool.git
+dsh plugin --profile web add ./dsh-carpool
+```
+
+或把仓库目录放到 `<DSH profile>/node_modules/dsh-carpool`（会被 `cordis.patch.yml` 以 `id: carpool` 激活）。
 
 > 安装前建议备份 profile 目录里的 `package.json`、`pnpm-lock.yaml`、`cordis.patch.yml`。
 > 本插件只新增一个 bundle，不会更新 DSH 本体。
