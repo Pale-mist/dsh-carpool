@@ -1607,3 +1607,29 @@ test('手填草稿：一键概括弹窗「我自己填」入口 → 勾选扫描
   assert.equal(p2.line, '查未来一周天气', '手填句子写入条目表')
   assert.equal(p2.enabled, true)
 })
+
+test('手填草稿：设置页工具栏「自己填（免费）」与草稿箱/一键概括并列，点击直达手填界面', async () => {
+  fresh()
+  await settle()
+  // 工具栏第三个按钮就在（来自插件页），与草稿箱/一键概括并列
+  const toolbarBtn = button('自己填（免费）')
+  assert.ok(toolbarBtn, '工具栏应有「自己填（免费）」按钮')
+  await clickNode(toolbarBtn)
+  renderApp()
+  // 直达手填界面（不用经过一键概括的选对话/确认步骤）
+  const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
+  assert.equal(inputs.length, 1, '直达手填界面，列出 p2（天气查询）')
+  change(inputs[0], '手填来自工具栏')
+  renderApp()
+  await click('存进草稿箱（免费）')
+  await settle()
+  const call = server.calls.find((c) => c.url === '/dsh-carpool/drafts/manual')
+  assert.ok(call, '工具栏入口也走 /drafts/manual')
+  assert.deepEqual(call.body.items, [{ id: 'p2', line: '手填来自工具栏' }])
+  // 加入顺风车
+  await draftPickBox('p2').p.onChange({ target: { checked: true } })
+  renderApp()
+  await click('加入顺风车')
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'p2').line, '手填来自工具栏')
+})
