@@ -1,0 +1,10 @@
+# 依赖与运行产物
+node_modules/
+*.log
+
+# 内部备忘：发布清单只留本地，不跟着仓库公开
+docs/GitHub发布清单.md
+
+# 系统杂物
+Thumbs.db
+.DS_Store

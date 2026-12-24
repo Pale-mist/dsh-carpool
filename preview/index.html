@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>顺风车 · 设置页预览（假数据）</title>
+<style>
+  :root { color-scheme: light; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #eef1f6;
+    color: #1f2328;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 18px 14px 40px;
+  }
+  .shell { max-width: 720px; margin: 0 auto; }
+  .banner {
+    display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+    background: #fff7e6; border: 1px solid #f0c36d; color: #7a5200;
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.7;
+  }
+  .banner b { color: #5a3c00; }
+  .banner button {
+    margin-left: auto; border: 1px solid #d9a940; background: #fff; color: #7a5200;
+    border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px;
+  }
+  .side-hint { font-size: 11.5px; color: #8a94a6; margin: 0 0 8px 2px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="banner">
+    <div>
+      <b>这是离线预览，不是真的装上了。</b><br />
+      下面这块板子就是以后 DSH 设置页里「顺风车」那一页的真身（同一份界面代码），只不过背后接的是假数据：随便点、随便改，刷新页面就全部复原，不会动到你电脑上的任何东西，也不花一分钱。
+    </div>
+    <button type="button" onclick="location.reload()">重置演示数据</button>
+  </div>
+  <div class="side-hint">↓ 假装左边栏点进了「设置 → 顺风车」</div>
+  <div id="app"></div>
+</div>
+
+<script src="./react.umd.js"></script>
+<script src="./react-dom.umd.js"></script>
+<script>
+(function () {
+  'use strict'
+
+  // ================= 假后端（全在内存里，跟宿主 lib/host.js 的接口一一对应） =================
+  var HOUR = 3600000
+  var now = Date.now()
+
+  var db = {
+    settings: { mode: 'round', pickN: 1, maxPerShot: 5, aiNote: { enabled: false } },
+    entries: [
+      { id: 'demo-shot', source: 'plugin', name: '截图工具', line: '把截图里的字抠出来', enabled: true, cooldownH: 24, lastNotifiedAt: now - 5 * HOUR, inCycle: false, missing: false },
+      { id: 'demo-weather', source: 'plugin', name: '天气查询', line: '', enabled: true, cooldownH: 24, lastNotifiedAt: null, inCycle: false, missing: false },
+      { id: 'demo-doc', source: 'plugin', name: '文档美化', line: '把乱糟糟的稿子排成清爽的文档', enabled: false, cooldownH: 12, lastNotifiedAt: now - 40 * HOUR, inCycle: false, missing: false },
+      { id: 'demo-old', source: 'plugin', name: '已经卸掉的旧插件', line: '以前的本事，卸载后置灰保留', enabled: true, cooldownH: 24, lastNotifiedAt: now - 72 * HOUR, inCycle: false, missing: true },
+      { id: 'local-weekly', source: 'local', name: '周报模板', line: '写周报时套这个格式', enabled: true, cooldownH: 72, lastNotifiedAt: null, inCycle: false, missing: false }
+    ],
+    seq: 1,
+    draft: null,
+    scopes: {}
+  }
+
+  var demoSessions = [
+    { sessionId: 'demo-session-1', title: 'OC 人物关系网 · 调试', updatedAt: now - 2 * HOUR, running: true, blank: false },
+    { sessionId: 'demo-session-2', title: '面试复盘', updatedAt: now - 26 * HOUR, running: false, blank: false },
+    { sessionId: 'demo-session-3', title: '', updatedAt: now - 3 * 24 * HOUR, running: false, blank: true }
+  ]
+  var demoJobs = {}
+
+  function countLine(text) { return Array.from(String(text == null ? '' : text).trim()).length }
+
+  function handle(path, body) {
+    body = body || {}
+    if (path === '/state') {
+      return { ok: true, settings: db.settings, entries: db.entries, dataDir: '（预览：假数据，没写盘）' }
+    }
+    if (path === '/settings') {
+      var s = body.settings || body
+      // 条数不设上限：只有 999 的防呆（跟真后端一致）
+      db.settings = {
+        mode: ['all', 'random', 'round'].indexOf(s.mode) >= 0 ? s.mode : 'round',
+        pickN: Math.min(999, Math.max(1, Math.trunc(Number(s.pickN)) || 1)),
+        maxPerShot: Math.min(999, Math.max(1, Math.trunc(Number(s.maxPerShot)) || 5)),
+        aiNote: s.aiNote !== undefined && typeof s.aiNote === 'object'
+          ? { enabled: s.aiNote.enabled === true }
+          : db.settings.aiNote
+      }
+      return { ok: true, settings: db.settings }
+    }
+    if (path === '/entry/save') {
+      var e = db.entries.find(function (x) { return x.id === body.id })
+      if (!e) return { ok: false, error: '找不到这个条目' }
+      if (body.line !== undefined) {
+        // 40 字只是软提醒：超了也照常存（跟真后端 lib/host.js 一致）
+        var wasEmpty = !e.line.trim()
+        e.line = String(body.line).trim()
+        if (e.source === 'plugin' && wasEmpty && e.line && body.enabled === undefined) e.enabled = true
+      }
+      if (e.source === 'local' && body.name !== undefined) {
+        var nm = String(body.name).trim()
+        if (!nm) return { ok: false, error: '名字不能为空' }
+        e.name = nm.slice(0, 60)
+      }
+      if (typeof body.enabled === 'boolean') {
+        if (e.id === 'ai-note-hub' && body.enabled === false) return { ok: false, error: '「AI记」入口不能关；要停就关掉整个 AI记' }
+        e.enabled = body.enabled
+      }
+      if (body.cooldownH !== undefined) {
+        var cd = Math.trunc(Number(body.cooldownH))
+        e.cooldownH = Number.isFinite(cd) ? Math.min(720, Math.max(1, cd)) : 24
+      }
+      return { ok: true, entries: db.entries, entry: e }
+    }
+    if (path === '/entry/create') {
+      var name = String(body.name || '').trim()
+      if (!name) return { ok: false, error: '名字不能为空' }
+      var line = String(body.line || '').trim()
+      var cd2 = Math.trunc(Number(body.cooldownH))
+      var ne = {
+        id: 'local-demo-' + (db.seq++), source: 'local', name: name.slice(0, 60), line: line,
+        enabled: true, cooldownH: Number.isFinite(cd2) ? Math.min(720, Math.max(1, cd2)) : 24,
+        lastNotifiedAt: null, inCycle: false, missing: false
+      }
+      db.entries = db.entries.concat([ne])
+      return { ok: true, entries: db.entries, entry: ne }
+    }
+    if (path === '/ainote/enable') {
+      var want = body.enabled === true
+      if (want && !db.entries.some(function (x) { return x.id === 'ai-note-hub' })) {
+        db.entries = db.entries.concat([{
+          id: 'ai-note-hub', source: 'ai', name: 'AI记',
+          line: '你有AI记：调 ai_note 工具记下想提醒自己的事，顺风车会按时递给你。',
+          enabled: true, cooldownH: 72, lastNotifiedAt: null, inCycle: false, missing: false
+        }])
+      }
+      db.settings.aiNote = { enabled: want }
+      return { ok: true, settings: db.settings, entries: db.entries }
+    }
+    if (path === '/entries/clear-ai') {
+      var removedAi = db.entries.filter(function (x) { return x.source === 'ai' && x.id !== 'ai-note-hub' })
+      if (removedAi.length === 0) return { ok: true, entries: db.entries, removed: 0 }
+      db.entries = db.entries.filter(function (x) { return !(x.source === 'ai' && x.id !== 'ai-note-hub') })
+      return { ok: true, entries: db.entries, removed: removedAi.length }
+    }
+    if (path === '/entry/delete') {
+      if (body.id === 'ai-note-hub') return { ok: false, error: '「AI记」入口不能删；要停就关掉整个 AI记' }
+      if (!db.entries.some(function (x) { return x.id === body.id })) return { ok: false, error: '找不到这个条目' }
+      db.entries = db.entries.filter(function (x) { return x.id !== body.id })
+      return { ok: true, entries: db.entries }
+    }
+    if (path === '/entry/duplicate') {
+      var src = db.entries.find(function (x) { return x.id === body.id })
+      if (!src) return { ok: false, error: '找不到这个条目' }
+      var dupName = src.name + '（副本）'
+      var dn = 2
+      while (db.entries.some(function (x) { return x.name === dupName })) dupName = src.name + '（副本' + (dn++) + '）'
+      var copy = {
+        id: 'local-demo-' + (db.seq++), source: 'local', name: dupName, line: src.line,
+        enabled: src.enabled, cooldownH: src.cooldownH, lastNotifiedAt: null, inCycle: false, missing: false
+      }
+      var at = db.entries.indexOf(src)
+      db.entries = db.entries.slice(0, at + 1).concat([copy], db.entries.slice(at + 1))
+      return { ok: true, entries: db.entries, entry: copy }
+    }
+    if (path === '/entry/docs') {
+      var de = db.entries.find(function (x) { return x.id === body.id })
+      if (!de || de.source !== 'plugin') return { ok: false, error: '只有来自插件的条目才有完整说明' }
+      return { ok: true, text: '# ' + de.name + '\n\n（预览）这是 ' + de.name + ' 的 README 全文：装好之后怎么用、有哪些参数、示例……这里用假数据代替。', file: 'README.md' }
+    }
+    if (path === '/rescan') {
+      return { ok: true, entries: db.entries, added: 0, missing: 1 }
+    }
+    if (path === '/entries/clear-plugins') {
+      var beforeClear = db.entries.length
+      db.entries = db.entries.filter(function (e) { return e.source !== 'plugin' })
+      return { ok: true, entries: db.entries, removed: beforeClear - db.entries.length }
+    }
+    if (path === '/sessions') {
+      return { ok: true, items: demoSessions.slice().sort(function (a, b) { return b.updatedAt - a.updatedAt }) }
+    }
+    if (path === '/try') {
+      var t = db.entries.find(function (x) { return x.id === body.id })
+      if (!t) return { ok: false, error: '找不到这个条目' }
+      if (!t.line.trim()) return { ok: false, error: '先给它填一句话，再试' }
+      if (!body.sessionId) return { ok: false, error: '先选一条对话，再试' }
+      return { ok: true, sessionId: body.sessionId, text: '【顺风车】' + t.name + '：' + t.line + '\n（需要才用，不必回应）' }
+    }
+
+    // ----- 一键概括（假任务：等两轮就当成模型回好了） -----
+    if (path === '/summarize/start') {
+      var rw = body.rewriteAll === true
+      var targets = db.entries.filter(function (e) {
+        return e.source === 'plugin' && !e.missing && (rw || !String(e.line || '').trim())
+      })
+      if (targets.length === 0) {
+        return { ok: false, error: rw ? '当前没有装着的插件条目可以概括' : '没有「一句话」空着的插件了；想连已经写过的也重写，就勾上「全部重写」' }
+      }
+      var sid = body.newSession === true ? ('demo-sum-' + (++db.seq)) : String(body.sessionId || '')
+      var target = demoSessions.find(function (s) { return s.sessionId === sid })
+      var title = body.newSession === true ? '顺风车 · 概括插件' : (target && target.title ? target.title : '（还没起名）')
+      if (body.newSession === true) {
+        demoSessions.unshift({ sessionId: sid, title: title, updatedAt: Date.now(), running: false, blank: false })
+      }
+      var job = { id: 'demo-job-' + (++db.seq), sessionId: sid, title: title, rewriteAll: rw, targets: targets, polls: 0 }
+      demoJobs[job.id] = job
+      return { ok: true, jobId: job.id, sessionId: sid, title: title, count: targets.length, rewriteAll: rw }
+    }
+    if (path.indexOf('/summarize/status') === 0) {
+      var m = /[?&]id=([^&]+)/.exec(path)
+      var job2 = m ? demoJobs[decodeURIComponent(m[1])] : null
+      if (!job2) return { ok: false, error: '找不到这个概括任务了（可能已过期）。再点一次「一键概括」吧。' }
+      job2.polls++
+      if (job2.polls < 2) {
+        return { ok: true, status: 'running', sessionId: job2.sessionId, title: job2.title, count: job2.targets.length, rewriteAll: job2.rewriteAll }
+      }
+      var guesses = {
+        'demo-weather': '查天气和未来几天温度，出门前用',
+        'demo-doc': '把乱糟糟的稿子排成清爽的文档',
+        'demo-shot': '把截图里的字抠成可复制文本'
+      }
+      var drafts = job2.targets.map(function (t) {
+        return {
+          id: t.id,
+          name: t.name,
+          oldLine: t.line || '',
+          line: guesses[t.id] || (t.name + '相关的本事，具体以它的说明为准'),
+          note: ''
+        }
+      })
+      var rec = {
+        id: job2.id, source: 'summarize', sessionId: job2.sessionId, sessionTitle: job2.title,
+        rewriteAll: job2.rewriteAll, createdAt: Date.now(), updatedAt: Date.now(), drafts: drafts
+      }
+      db.draft = rec
+      return { ok: true, status: 'done', sessionId: job2.sessionId, title: job2.title, count: job2.targets.length, rewriteAll: job2.rewriteAll, drafts: drafts, draft: rec }
+    }
+    if (path === '/summarize/apply') {
+      var applied = []
+      var rejected = []
+      var skipped = []
+      ;(body.drafts || []).forEach(function (d) {
+        var e = db.entries.find(function (x) { return x.id === d.id && x.source === 'plugin' })
+        var line = String(d.line || '').trim()
+        if (!e) return
+        // 只有空句子才拒收；超 40 字放行（软提醒，跟真后端一致）
+        if (!line) { rejected.push({ id: e.id, name: e.name, reason: '一句话是空的' }); return }
+        var rw2 = body.rewriteAll === true
+        if (!rw2 && e.line.trim()) { skipped.push({ id: e.id, name: e.name }); return }
+        e.line = line
+        e.enabled = true
+        applied.push({ id: e.id, name: e.name, line: line })
+      })
+      if (applied.length === 0) {
+        return { ok: false, error: '一条都没写进去：' + (skipped.map(function (x) { return '「' + x.name + '」已经有一句话了' }).concat(rejected.map(function (x) { return '「' + x.name + '」' + x.reason })).join('；') || '没有匹配的插件条目'), entries: db.entries, draft: db.draft }
+      }
+      if (db.draft && body.jobId === db.draft.id) {
+        var appliedIds = applied.map(function (x) { return x.id })
+        db.draft.drafts = db.draft.drafts.filter(function (x) { return appliedIds.indexOf(x.id) < 0 })
+        if (db.draft.drafts.length === 0) db.draft = null
+      }
+      return { ok: true, entries: db.entries, applied: applied, skippedExisting: skipped, rejected: rejected, draft: db.draft }
+    }
+    if (path === '/summarize/discard') {
+      var m2 = String(body.jobId || '')
+      if (demoJobs[m2]) delete demoJobs[m2]
+      return { ok: true }
+    }
+    if (path === '/drafts') {
+      return { ok: true, draft: db.draft }
+    }
+    if (path === '/drafts/update') {
+      if (!db.draft) return { ok: false, error: '草稿箱是空的' }
+      ;(body.drafts || []).forEach(function (d) {
+        var hit = db.draft.drafts.find(function (x) { return x.id === d.id })
+        if (hit) hit.line = String(d.line || '').trim()
+      })
+      return { ok: true, draft: db.draft }
+    }
+    if (path === '/drafts/discard') {
+      db.draft = null
+      return { ok: true, draft: null }
+    }
+    if (path === '/summarize/import') {
+      var sid2 = String(body.sessionId || '')
+      var sess = demoSessions.find(function (x) { return x.sessionId === sid2 })
+      var importDrafts = db.entries.filter(function (e) {
+        return e.source === 'plugin' && !e.missing && ['demo-weather', 'demo-doc'].indexOf(e.id) >= 0
+      }).map(function (e) {
+        return {
+          id: e.id, name: e.name, oldLine: e.line || '',
+          line: e.id === 'demo-weather' ? '查天气和未来几天温度，出门前用' : '把乱糟糟的稿子排成清爽的文档', note: ''
+        }
+      })
+      var irec = {
+        id: 'import-demo-' + (++db.seq), source: 'import', sessionId: sid2,
+        sessionTitle: (sess && sess.title) || '（未命名对话）', rewriteAll: false,
+        createdAt: Date.now(), updatedAt: Date.now(), drafts: importDrafts
+      }
+      db.draft = irec
+      return { ok: true, draft: irec }
+    }
+    if (path === '/scopes') {
+      return { ok: true, scopes: db.scopes }
+    }
+    if (path === '/scope/save') {
+      if (!body.sessionId) return { ok: false, error: '缺对话 id' }
+      if (body.scope && body.scope.mode === 'all') delete db.scopes[body.sessionId]
+      else db.scopes[body.sessionId] = { mode: body.scope.mode, entryIds: body.scope.entryIds || [] }
+      return { ok: true, scopes: db.scopes }
+    }
+    if (path === '/scope/reset') {
+      delete db.scopes[body.sessionId]
+      return { ok: true, scopes: db.scopes }
+    }
+    return { ok: false, error: '预览里没这条接口：' + path }
+  }
+
+  var realFetch = window.fetch ? window.fetch.bind(window) : null
+  window.fetch = function (url, opts) {
+    var u = String(url)
+    if (u.indexOf('/dsh-carpool/') === 0) {
+      var path = u.slice('/dsh-carpool'.length)
+      var body = null
+      try { body = opts && opts.body ? JSON.parse(opts.body) : null } catch (err) { body = null }
+      return new Promise(function (resolve) {
+        setTimeout(resolve, 60)
+      }).then(function () {
+        return { json: function () { return Promise.resolve(handle(path, body)) } }
+      })
+    }
+    if (realFetch) return realFetch(url, opts)
+    return Promise.reject(new Error('预览页不发真请求：' + u))
+  }
+
+  // ================= 冒充 DSH 的模块加载器，把设置页挂到 #app 上 =================
+  window.__ModuleLoader__ = {
+    load: function (o) {
+      window.setTimeout(function () { mount(o) }, 0)
+    }
+  }
+
+  function mount(o) {
+    var mod = o.factory(function (name) {
+      if (name === 'react') return window.React
+      throw new Error('预览里不该 require：' + name)
+    })
+    var Comp = null
+    var slots = {
+      inject: function (name, cb) { cb() },
+      register: function (def, c) { Comp = c; return function () {} }
+    }
+    mod.apply({ get: function (name) { return name === 'slots' ? slots : undefined } })
+    if (typeof Comp !== 'function') {
+      document.getElementById('app').textContent = '界面组件没挂上，看看控制台报错'
+      return
+    }
+    window.ReactDOM.createRoot(document.getElementById('app')).render(window.React.createElement(Comp))
+  }
+})()
+</script>
+<script src="../lib/client.js"></script>
+</body>
+</html>

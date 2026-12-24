@@ -1,0 +1,5 @@
+# dsh-carpool「顺风车」bundle 补丁层
+# 这一行同时激活宿主半边（lib/host.js）和 package.json 里声明的 dsh.client 网页半边（lib/client.js）。
+- insert:
+    - id: carpool
+      name: 'dsh-carpool'

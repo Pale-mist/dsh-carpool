@@ -1,0 +1,57 @@
+{
+  "name": "dsh-carpool",
+  "version": "0.1.0",
+  "description": "顺风车 dsh-carpool：面向 DeepSeek Harness 的「零感知能力心跳注入」——不是提醒器，而是让 AI 在该想起来时想起来、该闭嘴时闭嘴的搭车机制。",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.3"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "context-injection",
+    "pre-step-hook",
+    "capability-heartbeat",
+    "passive-reminder",
+    "tool-reminder",
+    "context-compression",
+    "token-saving",
+    "agent-memory"
+  ],
+  "main": "lib/host.js",
+  "exports": {
+    ".": "./lib/host.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "tests",
+    "docs",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "slots"
+      ],
+      "external": [
+        "react"
+      ]
+    }
+  }
+}
