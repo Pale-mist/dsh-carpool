@@ -33,10 +33,10 @@ const demoSessions = [
 function resetServer() {
   server.settings = { mode: 'round', pickN: 1, maxPerShot: 5, aiNote: { enabled: false } }
   server.entries = [
-    { id: 'p1', source: 'plugin', name: '截图工具', line: '把截图里的字抠出来', enabled: true, cooldownH: 24, lastNotifiedAt: null, inCycle: false, missing: false },
-    { id: 'p2', source: 'plugin', name: '天气查询', line: '', enabled: true, cooldownH: 24, lastNotifiedAt: null, inCycle: false, missing: false },
-    { id: 'p3', source: 'plugin', name: '旧插件', line: '以前的本事', enabled: true, cooldownH: 24, lastNotifiedAt: 1700000000000, inCycle: false, missing: true },
-    { id: 'l1', source: 'local', name: '周报模板', line: '', enabled: true, cooldownH: 12, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'p1', source: 'plugin', name: '截图工具', line: '把截图里的字抠出来', enabled: true, cooldownMin: 1440, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'p2', source: 'plugin', name: '天气查询', line: '', enabled: true, cooldownMin: 1440, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'p3', source: 'plugin', name: '旧插件', line: '以前的本事', enabled: true, cooldownMin: 1440, lastNotifiedAt: 1700000000000, inCycle: false, missing: true },
+    { id: 'l1', source: 'local', name: '周报模板', line: '', enabled: true, cooldownMin: 720, lastNotifiedAt: null, inCycle: false, missing: false },
   ]
   server.calls = []
   server.rescanInfo = { added: 0, missing: 0 }
@@ -72,7 +72,12 @@ globalThis.fetch = async (url, opts = {}) => {
     }
     if (body.name !== undefined) e.name = body.name
     if (body.enabled !== undefined) e.enabled = body.enabled
-    if (body.cooldownH !== undefined) e.cooldownH = Math.min(720, Math.max(1, Math.trunc(Number(body.cooldownH))))
+    if (body.cooldownH !== undefined) e.cooldownMin = Math.min(43200, Math.max(1, Math.trunc(Number(body.cooldownH) * 60)))
+    if (body.cooldownMin !== undefined) e.cooldownMin = Math.min(43200, Math.max(1, Math.trunc(Number(body.cooldownMin))))
+    if (body.trigger !== undefined) e.trigger = body.trigger === 'msg' ? 'msg' : 'time'
+    if (body.intervalMsgs !== undefined) e.intervalMsgs = Math.min(999, Math.max(1, Math.trunc(Number(body.intervalMsgs))))
+    if (body.fallbackMin !== undefined) e.fallbackMin = Math.min(43200, Math.max(0, Math.trunc(Number(body.fallbackMin))))
+    if (body.once !== undefined) e.once = !!body.once
     return reply({ ok: true, entries: server.entries, entry: e })
   }
   if (u === '/dsh-carpool/entry/create') {
@@ -614,10 +619,10 @@ test('改一句话：失焦保存，计数跟着变；超 40 字不拦保存、�
   assert.ok(!treeText().includes('字数越多 token 花费越高'), '改短后红提示消失')
 })
 
-test('冷却：改完失焦保存，单位是小时', async () => {
+test('冷却：分钟级输入，失焦按单位换算保存 cooldownMin', async () => {
   fresh()
   await settle()
-  // numbers 顺序：pickN、maxPerShot、已加入两行的冷却
+  // numbers 顺序：pickN、maxPerShot、两行（time 模式）的冷却输入
   const nums = numbers()
   assert.equal(nums.length, 4)
   change(nums[2], '48')
@@ -625,8 +630,44 @@ test('冷却：改完失焦保存，单位是小时', async () => {
   const inp = numbers()[2]
   await inp.p.onBlur({ target: inp })
   await settle()
-  assert.deepEqual(savedCalls()[0].body, { id: 'p1', cooldownH: 48 })
-  assert.equal(server.entries.find((e) => e.id === 'p1').cooldownH, 48)
+  assert.deepEqual(savedCalls()[0].body, { id: 'p1', cooldownMin: 2880 }, '48 小时 = 2880 分钟')
+  assert.equal(server.entries.find((e) => e.id === 'p1').cooldownMin, 2880)
+  // 单位切到分钟：显示值自动换算，再改 30 → 30 分钟
+  const unitSelect = findAll((n) => n.t === 'select')[1]
+  await unitSelect.p.onChange({ target: { value: 'm' } })
+  renderApp()
+  const inp2 = numbers()[2]
+  assert.equal(inp2.p.value, 2880, '切单位后显示换算值')
+  change(inp2, '30')
+  renderApp()
+  const inp3 = numbers()[2]
+  await inp3.p.onBlur({ target: inp3 })
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'p1').cooldownMin, 30, '30 分钟也能设了')
+})
+
+test('触发方式：切到「按消息间隔」出现间隔条数与兜底输入，可分别保存', async () => {
+  fresh()
+  await settle()
+  const radios = findAll((n) => n.t === 'input' && n.p.type === 'radio' && String(n.p.name || '').startsWith('trig-p1'))
+  assert.equal(radios.length, 2, '每条两个触发方式 radio')
+  await radios[1].p.onChange({ target: { checked: true } })
+  await settle()
+  const trigCall = savedCalls().find((c) => c.body.trigger === 'msg')
+  assert.ok(trigCall, '切换触发方式立即保存')
+  // UI 出现间隔条数与兜底输入：pickN、maxPerShot、p1 msgCount、p1 fbVal、p3 冷却 = 5
+  const nums = numbers()
+  assert.equal(nums.length, 5)
+  change(nums[2], '2')
+  renderApp()
+  await numbers()[2].p.onBlur({ target: numbers()[2] })
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'p1').intervalMsgs, 2)
+  change(nums[3], '1')
+  renderApp()
+  await numbers()[3].p.onBlur({ target: numbers()[3] })
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'p1').fallbackMin, 60, '兜底 1 小时 = 60 分钟（默认单位小时）')
 })
 
 

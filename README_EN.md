@@ -104,8 +104,8 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 
 | Module | Capability |
 |------|------|
-| Reminder engine | Due checks, three delivery modes (round-robin / random / all-due-at-once), per-shot cap (round-robin / random), cooldown 1–720 hours |
-| Fixed template | `【顺风车】Name: one-liner`, shared header/footer across multiple lines; the one-liner targets ~40 chars as a soft goal (over is fine, just costs more); names are kept fully, never truncated (only newlines collapsed), so the model can't mis-index |
+| Reminder engine | Two trigger modes (**time cooldown**: 1 minute – 30 days; **message-interval**: every N messages with a time fallback), three delivery modes (round-robin / random / all-due-at-once), per-shot cap, one-shot reminders (auto-close after delivery) |
+| Fixed template | `【顺风车】Name: one-liner` (AI sources use `【顺风车·AI记】`), shared header/footer; the one-liner targets ~40 chars as a soft goal; names kept fully, never truncated |
 | Entry table | Plugin entries (auto-scanned, names read-only) and local entries (hand-filled); switches, deletion (two-step confirm) |
 | Per-conversation scope | Independent cooldowns/cycles per conversation; "default all / only my checked entries / mute this conversation"; reset-to-default with re-timing |
 | Try once | Pick a conversation → this single line goes into its next message; doesn't touch cooldowns, doesn't consume quota, doesn't wake the conversation |
@@ -114,7 +114,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 | Summarize | Pick or create a conversation → confirm token cost → real user message sent → await reply → parse JSON drafts → into draft box |
 | Draft box | Persisted to disk; edits auto-save on blur; "Join carpool" writes to the entry table and flips the reminder switch on; "Discard drafts" is two-step confirmed; **manual drafts** (free): hand-fill one-liners for scanned-but-unjoined plugins without AI |
 | Import from conversations | Re-parses JSON drafts from old conversation history — no model calls, zero cost |
-| AI Notes (AI记, off by default) | The AI's own memo pad: after human enablement, an `ai_note` tool is registered; the model records "things to remind itself of", delivered back with a `【顺风车·AI记】` marker when due (default 72h); writes are stricter than human ones (≤60 chars, standing-instruction patterns rejected, cooldown ≥24h); the hub entry cannot be disabled/deleted; AI can only write — edit/delete belong to the human |
+| AI Notes (AI记, off by default) | The AI's own memo pad: after human enablement, `ai_note` is registered; the model **must explicitly choose** time-based (hours required, min 1h) or message-interval (interval + fallback required, min 3 messages), and long-term vs one-shot (one-shot auto-closes after delivery, kept for re-enabling); delivered back with the `【顺风车·AI记】` marker; writes stricter than human (≤60 chars, standing-instructions rejected); hub can't be disabled/deleted; AI can only write |
 | Scan & cleanup | Rescan plugin directory (adds/missing synced); one-click clear of plugin entries (two-step confirm; doesn't uninstall plugins, doesn't touch local entries) |
 | Security | Local-only HTTP with same-origin checks (cross-site 403); server-side validation of field types, read-only fields, unauthorized updates (40 chars is a soft goal, not enforced server-side) |
 
@@ -181,6 +181,15 @@ Related parameters:
 
 - **Entries per reminder** (`pickN`, ≥1, default 1): how many round-robin/random picks per turn; **no upper limit** — fill anything (the backend keeps only a sanity cap of 999);
 - **Max per shot** (`maxPerShot`, ≥1, default 5): max lines injected per round in round-robin/random, **no catch-up**; doesn't apply in "all" mode (everything due goes).
+
+#### Trigger modes: time / message-interval (time as fallback)
+
+Each entry picks one of two trigger modes:
+
+- **Time** (default): cooldown 1 minute – 30 days (input with minute/hour/day unit switching, stored internally in minutes). For "remind me after a while";
+- **Message-interval**: after the last reminder, remind once every N real-user messages in that conversation (N=1 means every message); a **time fallback** (0 = off) is also required: if the user leaves for too long and the message count never accumulates, a forced reminder fires past the fallback window — preventing the model from waiting into oblivion.
+
+Master/subordinate relationship: choosing "message-interval" demotes time to a **fallback** — the same entry gets **exactly one** reminder per round (whichever condition meets first; the message counter resets after delivery). Never twice. Switching trigger modes zeroes that entry's message counters in all conversations (fresh start).
 
 ### Entries and the one-liner
 
@@ -613,7 +622,7 @@ Currently: **92 tests, all passing**, three layers:
 
 - `tests/core.test.mjs` (24): 40-char soft-reminder boundaries (long lines saved, never truncated or rejected), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/24h floor/50 cap, ai source and switch normalization, per-source injection markers);
 - `tests/host.test.mjs` (31): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header), manual drafts (/drafts/manual generate/replace/over-write rejection/unknown-id skip/apply via jobId match);
-- `tests/client.test.mjs` (37): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), toolbar "fill in yourself (free)" shortcut to the manual-fill view, persistent draft-box button with empty-box paths, etc.
+- `tests/client.test.mjs` (38): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), toolbar "fill in yourself (free)" shortcut to the manual-fill view, persistent draft-box button with empty-box paths, etc.
 
 ### Offline preview (see the UI without installing DSH)
 
@@ -677,6 +686,15 @@ No. Everything lives in `~/.dsh/plugins-data/dsh-carpool/` (four JSON files; cop
 
 **Q: Is uninstalling / disabling a hassle?**
 No. Temporarily: flip an entry's reminder switch, or disable AI Notes entirely. Fully uninstall: remove `dsh-carpool` from the DSH plugin directory and optionally delete the data directory — no leftover processes, no timers.
+
+**Q: How do message-interval and time cooldown relate? Will it remind twice?**
+With "message-interval", time becomes a fallback: normally it reminds every N messages; if the user leaves too long and the count never builds up, a forced reminder fires past the fallback window. The same entry gets exactly one reminder per round (whichever comes first; the counter resets after delivery) — never twice.
+
+**Q: How short can a cooldown be?**
+Down to 1 minute, up to 30 days. The input has minute/hour/day unit switching, stored internally in minutes. Perfect for "30 minutes into a heavy chat, it should already remind".
+
+**Q: What is a one-shot reminder?**
+`ai_note` requires the model to pick "long-term" or "one-shot": one-shot delivers once, then auto-closes (not deleted) — the settings page marks it "one-shot · delivered", and you can re-enable, switch trigger modes, or flip it to long-term anytime.
 
 **Q: How does it relate to MCP or other tool-reminder approaches?**
 No dependency. dsh-carpool provides no tools and proxies no calls — it does exactly one thing: remind the model which local capabilities exist. MCP servers, DSH plugins, local scripts — anything visible inside a DSH session can ride along.
