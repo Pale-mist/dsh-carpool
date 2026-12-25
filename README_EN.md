@@ -11,7 +11,7 @@
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.3-4d6bfe.svg)
-![tests](https://img.shields.io/badge/tests-92%20passed-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-98%20passed-brightgreen.svg)
 
 > Just want to know what it does, how to use it, and whether it costs money — without the technical deep-dive?
 > The docs below are Chinese-only for now, but the [FAQ](#faq) and [feature table](#feature-list) on this page cover the essentials in English.
@@ -21,6 +21,48 @@
 ![Settings page preview (offline preview page, fake data)](docs/screenshot.png)
 
 > The screenshot shows `preview/index.html`, an offline preview page (same settings-page code, in-memory fake data). Inside DSH, styling follows host theme variables.
+
+## Table of Contents
+
+- [UI Preview](#ui-preview)
+- [How It Differs From a Reminder Bot](#how-it-differs-from-a-reminder-bot)
+- [It Solves "Forgot It Exists", Not "How To Use It"](#it-solves-forgot-it-exists-not-how-to-use-it)
+- [The Problem It Solves](#the-problem-it-solves)
+- [What It Does and Doesn't Do](#what-it-does-and-doesnt-do)
+- [Feature List](#feature-list)
+- [Installation](#installation)
+- [Five-Minute Quick Start](#five-minute-quick-start)
+- [Usage](#usage)
+  - [What the settings page looks like](#what-the-settings-page-looks-like)
+  - [Global settings: three delivery modes](#global-settings-three-delivery-modes)
+  - [Entries and the one-liner](#entries-and-the-one-liner)
+  - [The reminder switch](#the-reminder-switch)
+  - [Per-conversation scope (no cross-talk)](#per-conversation-scope-no-cross-talk)
+  - [Try once](#try-once)
+  - [Summarize and the draft box](#summarize-and-the-draft-box)
+  - [Fill in yourself & local-capability summarization (free channel + AI dual path)](#fill-in-yourself--local-capability-summarization-free-channel--ai-dual-path)
+  - [Importing drafts from past conversations](#importing-drafts-from-past-conversations)
+  - [Rescan and cleanup](#rescan-and-cleanup)
+  - [AI Notes (AI记): the AI's own memo pad](#ai-notes-ai记-the-ais-own-memo-pad)
+  - [Identity: long-term / one-shot (visible, switchable)](#identity-long-term--one-shot-visible-switchable)
+- [How It Works](#how-it-works)
+  - [Architecture](#architecture)
+  - [Injection timing and position](#injection-timing-and-position)
+  - [The due formula](#the-due-formula)
+  - [The three selection algorithms](#the-three-selection-algorithms)
+  - [Injection template and token budget](#injection-template-and-token-budget)
+  - [Per-conversation timing and scope](#per-conversation-timing-and-scope)
+  - [Why DeepSeek prefix caching survives](#why-deepseek-prefix-caching-survives)
+  - [Draft generation, parsing, and persistence](#draft-generation-parsing-and-persistence)
+- [Data and Privacy](#data-and-privacy)
+  - [Data files](#data-files)
+  - [Local HTTP endpoints](#local-http-endpoints)
+- [Compatibility](#compatibility)
+- [Development and Testing](#development-and-testing)
+- [Project Structure](#project-structure)
+- [FAQ](#faq)
+- [Design Trade-offs and Known Boundaries](#design-trade-offs-and-known-boundaries)
+- [License](#license)
 
 ---
 
@@ -106,13 +148,13 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 |------|------|
 | Reminder engine | Two trigger modes (**time cooldown**: 1 minute – 30 days; **message-interval**: every N messages with a time fallback), three delivery modes (round-robin / random / all-due-at-once), per-shot cap, one-shot reminders (auto-close after delivery) |
 | Fixed template | `【顺风车】Name: one-liner` (AI sources use `【顺风车·AI记】`), shared header/footer; the one-liner targets ~40 chars as a soft goal; names kept fully, never truncated |
-| Entry table | Plugin entries (auto-scanned, names read-only) and local entries (hand-filled); switches, deletion (two-step confirm) |
+| Entry table | Three sources: plugin (auto-scanned, names read-only), local (hand-filled, editable), AI Notes (AI-written); switches, deletion (two-step confirm), trigger mode & identity (see below) |
 | Per-conversation scope | Independent cooldowns/cycles per conversation; "default all / only my checked entries / mute this conversation"; reset-to-default with re-timing |
 | Try once | Pick a conversation → this single line goes into its next message; doesn't touch cooldowns, doesn't consume quota, doesn't wake the conversation |
 | Duplicate entry | Copy one plugin (or local entry) into a new local card (new id, same line, deduped name); for giving the same plugin different lines per conversation |
 | Copy full docs | Reads the plugin's README + description in full to the clipboard, paste into the one-liner (long text saves fine, just costs more tokens) |
-| Summarize | Pick or create a conversation → confirm token cost → real user message sent → await reply → parse JSON drafts → into draft box |
-| Draft box | Persisted to disk; edits auto-save on blur; "Join carpool" writes to the entry table and flips the reminder switch on; "Discard drafts" is two-step confirmed; **manual drafts** (free): hand-fill one-liners for scanned-but-unjoined plugins without AI |
+| Summarize | A **config page** decides per entry "who writes it": AI summarize (reads sources / relies on its knowledge) or fill in yourself — mixable, with select-all shortcuts → custom summarize style (with examples) → pick an old conversation (expands on click) or create new → hand-fill sentences → the AI task starts automatically → everything merges into one draft record |
+| Draft box | Persisted to disk; edits auto-save on blur; "Join carpool" writes to the entry table and flips the reminder switch on; "Discard drafts" is two-step confirmed; **manual drafts** (free): no AI involved — fill in by hand (plugins or local entries; existing lines are replaced under overwrite semantics) |
 | Import from conversations | Re-parses JSON drafts from old conversation history — no model calls, zero cost |
 | AI Notes (AI记, off by default) | The AI's own memo pad: after human enablement, `ai_note` is registered; the model **must explicitly choose** time-based (hours required, min 1h) or message-interval (interval + fallback required, min 3 messages), and long-term vs one-shot (one-shot auto-closes after delivery, kept for re-enabling); delivered back with the `【顺风车·AI记】` marker; writes stricter than human (≤60 chars, standing-instructions rejected); hub can't be disabled/deleted; AI can only write |
 | Scan & cleanup | Rescan plugin directory (adds/missing synced); one-click clear of plugin entries (two-step confirm; doesn't uninstall plugins, doesn't touch local entries) |
@@ -122,7 +164,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 
 ## Installation
 
-**Requirements**: DeepSeek Harness `>= 0.2.2-rc.3`; Node.js `>= 22`.
+**Requirements**: DeepSeek Harness — **tested working on both `0.2.2-rc.3` and `0.3.0-rc.5`** (identical `agent/pre-step` hook signature and `tools.register` validation across both); Node.js `>= 22`.
 
 ### Option 1: npm (recommended — one command, no build approval)
 
@@ -140,7 +182,7 @@ git clone https://github.com/Pale-mist/dsh-carpool.git
 dsh plugin --profile web add ./dsh-carpool
 ```
 
-Or drop the repo directory into `<DSH profile>/node_modules/dsh-carpool` (activated by `cordis.patch.yml` as `id: carpool`).
+Or put the repo directory into `<DSH profile>/node_modules/dsh-carpool` and register it in the profile's `package.json`: add `"dsh-carpool": "link:<path>"` to `dependencies`, and `"dsh-carpool"` to `dsh.profile.bundles` (this is exactly what DSH's plugin manager does when installing a plugin).
 
 > Consider backing up your profile's `package.json`, `pnpm-lock.yaml`, and `cordis.patch.yml` before installing. This plugin only adds one bundle — it never updates DSH itself.
 
@@ -155,8 +197,8 @@ After installation:
 ## Five-Minute Quick Start
 
 1. Open DSH **Settings → Carpool (顺风车)**.
-2. Click **"一键概括" (Summarize)** in the plugin tab's toolbar (costs tokens; you'll pick or create a conversation and confirm explicitly first).
-3. When the model finishes reading plugin sources and returns JSON, drafts appear in the dialog and are already saved to the **draft box**.
+2. Click **"一键概括" (Summarize)** in the plugin tab's toolbar → in the config page, pick "AI summarize / fill in yourself" per entry (all-AI by default; mixing is fine) → click "pick an old conversation to summarize" or "＋ create a new conversation to summarize" → confirm the token cost explicitly.
+3. Fill in the sentences for your "fill in yourself" entries first; then the model reads the plugin sources and returns JSON — drafts appear automatically and are already saved to the **draft box** (your sentences and the AI's merge into the same record).
 4. In the dialog (or later via "Draft box"), **check** the entries you want — you can tweak the lines inline. Click **"Join carpool"**: the one-liners are filled in, reminder switches flip on, and entries appear in the plugin list.
 5. Send any message in any conversation; the model sees this right before it speaks:
    ```
@@ -168,6 +210,18 @@ After installation:
 ---
 
 ## Usage
+
+### What the settings page looks like
+
+Top to bottom:
+
+1. **Title & one-line description**: it only glances at its ledger when you send a message; you say nothing, it doesn't move at all;
+2. **Global settings**: delivery mode, entries per reminder, max per shot;
+3. **Per-conversation scope (no cross-talk)**: lists your conversations, one scope each;
+4. **Entry table**: three tabs — `Plugins (n)` / `Local (n)` / `AI记 (n)`; the "Draft box", "Summarize", and "Fill in yourself (free)" buttons are on every tab (each manages only that tab's entries);
+5. **Footer**: the hard rules and the data-directory path.
+
+> The plugin tab lists only **joined** plugins (those with a one-liner); unjoined ones appear as a one-line count hint and never clutter the list.
 
 ### Global settings: three delivery modes
 
@@ -200,14 +254,15 @@ Each entry is a card:
 | Reminder switch | See next section; checked = participates in reminders |
 | Name | Plugin entries read the plugin's name (read-only); local entries are editable |
 | One-liner (`line`) | The hint the model sees (counts body only, not header/footer); live counter `n/40`; over 40 chars turns red with "more text costs more tokens" — **still saves, never truncated** (soft reminder) |
-| Cooldown (`cooldownH`) | 1–720 hours, default 24; minimum interval between two reminders |
+| Trigger mode | **Time** (default) / **Message-interval**, radio switch; switching zeroes that entry's message counters in all conversations |
+| Cooldown / interval params | Time mode: 1 minute–30 days (input with minute/hour/day unit switching); message-interval mode: N messages (1–999) + fallback window (0–30 days, 0 = off) |
 | Last reminded | Timestamp of the most recent reminder; shows "never" if none |
 | Try once | Pick a conversation and see exactly what this line looks like when injected |
 | Duplicate entry | Copies this card into a new local card (new id, same line, auto-deduped name, right after the original); give one plugin different lines for different conversations by checking different cards in per-conversation scope |
 | Copy full docs | Plugin entries only: copies README + description in full to the clipboard for pasting into the one-liner (long text saves fine) |
 | Delete | Two-step confirm; first click becomes "click again to confirm" |
 
-**Local entries**: your own saved tricks (name + one-liner + cooldown), added via the small form at the bottom of the "Local" tab, unaffected by plugin scans.
+**Local entries**: your own saved tricks (name + one-liner + cooldown + optional AI-summarize extras), added via the small form at the bottom of the "Local" tab, or quick-added from the summarize dialog (name only); unaffected by plugin scans.
 
 ### The reminder switch
 
@@ -245,39 +300,46 @@ Scope and per-conversation state live in `scopes.json` and survive reboots/power
 
 ### Summarize and the draft box
 
-**Summarize** is the only token-spending action, deliberately fumble-proof:
+**Summarize** is the only token-spending action, and it is now a **config page** — whether to write, who writes, and how, are all your calls:
 
-1. Click "Summarize" → pick a conversation (searchable) or "+ New conversation" (titled `顺风车 · 概括插件`);
-2. Optional "rewrite all": by default only plugins with empty one-liners are processed; checking it rewrites existing ones too;
-3. The **confirmation bar** states plainly: "A message will be added to conversation 《xxx》 asking the agent to read N plugins' sources and summarize; this consumes tokens." Only clicking "Confirm send (consumes tokens)" actually sends;
-4. A **real user message** goes out via `sessionController.prompt()` (the mandatory `AbortSignal` is always passed), then `state` / `wait` are polled for the reply;
-5. If that conversation pauses at "waiting for your approval" (the model wants to read files), the UI prompts you to go approve — polling continues;
-6. The reply's fenced ` ```json ` block is parsed → drafts generated → **immediately persisted to `drafts.json` (draft box)**; parse failure only suggests checking that conversation — the table is never force-edited;
-7. If the session API is unavailable / sending fails, it degrades to "copy the instruction and paste it yourself" — never silent failure.
+1. **Per-entry config**: the list shows every entry under this tab (the plugin tab lists plugins, the local tab lists your local tricks); each gets a radio pair: "AI summarize" / "fill in yourself" — mix freely; "all AI summarize" and "all fill in yourself" shortcuts sit at the top;
+2. **Entries that already have a line are in the list too**, flagged in red: "existing line · selecting will overwrite it" — rewriting old lines now has a door (the original line is replaced on join);
+3. **Summarize style (optional)**: write whatever you want the summary to be; three example prompts sit below (click one to fill the input, still editable after); leave empty for the default one-liner style;
+4. **Pick a conversation**: click "pick an old conversation to summarize ▾" to expand the list right below the button (searchable), or "＋ create a new conversation to summarize" — the list starts collapsed, no scrolling around;
+5. The **confirmation bar** states plainly: "The agent will summarize N entries in conversation 《xxx》 (plugins by reading sources, local tricks from your extras and its knowledge); this consumes tokens";
+6. When "fill in yourself" entries exist, you write their sentences first (~40 chars is cheapest); once saved, the AI task starts automatically and **your sentences and the AI's merge into the same draft record** (never wiped by the "one draft at a time" rule);
+7. A **real user message** goes out via `sessionController.prompt()` (the mandatory `AbortSignal` is always passed), then `state` / `wait` are polled for the reply; the reply's ` ```json ` block is parsed → drafts generated → **immediately persisted**; parse failure only suggests checking that conversation — the table is never force-edited;
+8. If the session API is unavailable / sending fails, it degrades to "copy the instruction and paste it yourself" — never silent failure.
+
+The **summarize style** is fully customizable: the default "one sentence, ~40 chars, what it does / when it helps" is only the fallback for an empty input — ask for full documentation, something shorter, or usage steps; it all goes in that box.
 
 **Draft box rules**:
 
 - Drafts are on disk the moment they're generated: **dialog close, reboot, power loss — nothing is lost**;
 - Each draft has a checkbox (unchecked by default); lines are editable, auto-saved on blur;
-- Bottom buttons: **Join carpool** / select all / import from conversation / discard drafts;
+- Bottom buttons: **Join carpool** / select all (unselect all) / import from conversation / fill in yourself (free) / discard drafts;
 - "Join carpool" writes checked entries into the table (**fills the one-liner + flips the switch on**) and removes them from the draft box; **until you click, the table is untouched**;
 - "Discard drafts" is **two-step confirmed**: first click becomes "click again to confirm (they will disappear)", second click clears;
 - Red-rule: only **empty lines** are flagged red and blocked from joining; over 40 chars is an orange "costs more" hint that **still joins**; never silently truncated.
 
-### Manual drafts (free channel)
+### Fill in yourself & local-capability summarization (free channel + AI dual path)
 
-After a rescan, new plugins are "not joined by default" and invisible in the list — before, the only way to give them a one-liner was the token-spending Summarize. Three free paths now:
+"Fill in yourself" and "AI summarize" share one config page; the entry point is on each tab's toolbar (the plugin tab manages plugins, the local tab manages local tricks — never mixed):
 
-- **Settings toolbar**: a **"fill in yourself (free)"** button on the plugin tab (next to "Draft box" and "Summarize") that opens the manual-fill view directly;
-- **Summarize dialog**: the first step has a "fill them in yourself (free)" button → lists every installed plugin without a one-liner → check, write your own (~40 chars is cheapest) → save to the draft box;
-- **Draft box dialog**: a "fill in yourself (free)" button in the bottom row, same flow.
+- **Fill in yourself (free)**: check entries, write each one's sentence (~40 chars is cheapest) → save to the draft box → check and "Join carpool"; zero tokens end to end;
+- **AI summarize for local tricks**: click "Summarize" on the local tab, pick "AI summarize" per trick — the AI writes using its own knowledge plus the extras you provide. Extras come in three kinds (all persistently saved in each local entry card's "AI-summarize extras ▾" and auto-loaded at summarize time):
+  - **Command line** (e.g. `rvc.exe --help`);
+  - **Disk path** (the AI will go read that folder);
+  - **"No command line, no location either"**: checking it shows a red warning — the agent will search this computer on its own for traces of the capability and summarize; may increase token spend; it only searches after you confirm;
+- **Quick bulk add**: inside the local summarize dialog you can type names to add several new tricks in a row (empty one-liner, excluded from reminders by default), then configure them one by one;
+- **Mix and match**: fill in some yourself, hand the rest to the AI — after sending, you fill your sentences first and the AI task starts automatically; both results merge into one draft record.
 
-From the draft box they follow the exact same check / edit / "Join carpool" flow, including the "one draft at a time" rule.
+Draft box rules unchanged: one record at a time, joins write to disk only on "Join carpool", discarding is two-step confirmed.
 
 ### Importing drafts from past conversations
 
 - Entry points: "Import drafts from past conversations (no tokens)" in the Summarize dialog, or "Import from conversation" at the bottom of the draft box;
-- Pick a past conversation → its history is read → the last plausible JSON block is re-parsed into drafts (matched against currently installed plugins by id);
+- Pick a past conversation → its history is read → scanning replies **bottom-up, the first JSON block that parses** is re-parsed into drafts (same rules as summarize parsing; matched against currently installed plugins by id);
 - **No messages sent, no model calls, no cost**; missing JSON is reported honestly — drafts are never force-edited.
 
 ### Rescan and cleanup
@@ -358,9 +420,17 @@ due(entry, now) =
      entry.enabled
   && (entry.source === 'local' || entry.missing !== true)   // uninstalled plugins don't count
   && entry.line.trim() !== ''                               // no one-liner → no reminder
-  && (entry.lastNotifiedAt == null                          // never reminded → due
-      || now - entry.lastNotifiedAt >= entry.cooldownH * 3600000)
+  && (pick ONE by trigger mode, whichever meets first:
+      trigger === 'time' → entry.lastNotifiedAt == null     // never reminded → due
+                         || now - entry.lastNotifiedAt >= entry.cooldownMin * 60000
+      trigger === 'msg'  → entry.msgSinceRemind >= entry.intervalMsgs   // enough messages → due
+                         || (entry.fallbackMin > 0           // time fallback: force-remind after too long away
+                             && (entry.lastNotifiedAt == null
+                                 || now - entry.lastNotifiedAt >= entry.fallbackMin * 60000))
+  )
 ```
+
+> The two trigger modes are a **master/subordinate pair, not two parallel clocks**: with "message-interval" chosen, time is the fallback — the same entry gets **exactly one** reminder per round (whichever condition meets first); after reminding, `msgSinceRemind` resets to 0 and `lastNotifiedAt` is written as "now".
 
 Key points:
 
@@ -383,10 +453,10 @@ round:  n = min(pickN, maxPerShot)
         chosen = first n of due sorted by lastNotifiedAt ascending (null first)   // least-recently-reminded first
 random: n = min(pickN, maxPerShot)
         candidates = due.filter(!inCycle)       // due and not yet sampled this cycle
-        if candidates empty: clear inCycle on the whole table, candidates = due   // cycle reset
+        if candidates empty: clear inCycle across this conversation, candidates = due   // per-conversation cycle reset
         chosen = shuffle(candidates).slice(0, n)
 
-for each chosen: lastNotifiedAt = now; if mode==='random' then inCycle = true
+for each chosen: lastNotifiedAt = now; msgSinceRemind = 0; if mode==='random' then inCycle = true
 ```
 
 Note: the `inCycle` reset only looks at "have all currently **due** entries been sampled" — cooling or disabled entries neither participate nor block resets.
@@ -406,7 +476,8 @@ Name 2: one-liner 2
 
 - The header `【顺风车】` and footer `（需要才用，不必回应）` ("use only if needed, no reply required") are fixed and **don't count against the 40 chars**; the 40 chars count only the `line` body, and it's a **soft goal** — over-length still injects; saving just shows the "costs more tokens" hint;
 - Names are **collapsed to one line (newlines/whitespace → single space), never truncated**: names are how the model indexes "which capability", truncation risks mis-indexing; a long name costs a few extra tokens — the real budget target is the one-liner's 40 chars; the table and settings page always show full names (local entries included);
-- Token budget: **the 40-char soft goal applies only to the one-liner**; header/footer are fixed (~8 + 11 chars) and don't count; names aren't truncated, so total length floats slightly with name length (a few extra tokens per entry, acceptable);
+- Token budget: **the 40-char soft goal applies only to the one-liner**; the header `【顺风车】` is 5 chars + 1 colon, the footer `（需要才用，不必回应）` is 11 chars — neither counts against the budget (AI entries' header `【顺风车·AI记】` is 9 chars + colon, slightly longer); names aren't truncated, so total length floats slightly with name length (a few extra tokens per entry, acceptable);
+- **AI memos may exceed the 40-char soft goal when injected**: their write cap is 60 chars (wider than the human 40), so over-soft-goal lines still inject — just a few extra tokens each; that headroom is deliberate, not a leak;
 - No rule explanations, no "please decide whether to use this" boilerplate — per-entry cost is roughly what you'd spend typing the reminder yourself (~30–50 tokens each).
 
 ### Per-conversation timing and scope
@@ -420,11 +491,13 @@ Name 2: one-liner 2
   },
   "states": {
     "<sessionId>": {
-      "dsh-memewiki": { "lastNotifiedAt": 1798022346000, "inCycle": false }
+      "dsh-memewiki": { "lastNotifiedAt": 1798022346000, "inCycle": false, "msgSinceRemind": 0 }
     }
   }
 }
 ```
+
+> `msgSinceRemind` is only for "message-interval" entries: the count of real user messages accumulated in this conversation since the last reminder, persisted in `scopes.json` and never reset by reboots; it is overlaid onto the entry object via `overlaySessionState` to participate in due checks — it **never lives in `entries.json`**.
 
 Each `pre-step`:
 
@@ -457,13 +530,14 @@ What the model sees: `system prompt → conversation history (cache hits as usua
 
 **The instruction sent to the model** (`buildSummarizePrompt`):
 
-- Lists target plugins: `id / display name / possible source directory` (best-effort lookup under `<dsh>/profiles/*/node_modules/<id>`; no path shown if not found);
-- Requires: read-only, don't modify plugin sources, don't invoke the plugins; write one Chinese sentence per plugin stating "what it does / when it helps", ≤ 40 chars, no "this plugin can…" openers, no repeating the plugin name (the name is prepended automatically on injection); output exactly one ` ```json ` block keyed by entry id, values are the sentences, no explanations.
+- Lists target entries: plugin-sourced ones get `id / display name / source directory` (best-effort lookup under `<dsh>/profiles/*/node_modules/<id>`); local tricks get `id / display name / extras` (command line, disk path, or "the user doesn't know either — judge from knowledge plus a little read-only searching");
+- The **summarize style** is user-defined (config-page input; empty falls back to the default one-liner style); the instruction requires not repeating the entry name in the sentence (the name is prepended automatically on injection);
+- Common rules: read-only, modify no files; output exactly one ` ```json ` block keyed by entry id, values are the sentences, no explanations.
 
 **Parsing** (`parseSummaryReply`):
 
 - Collects all fenced blocks (` ```json ` or ` ``` `) plus bare `{...}` fragments;
-- Picks the **last** block that parses as an object with string values (earlier error/tool JSON is skipped);
+- Scans collected blocks **bottom-up** and takes the first that parses as an object with string values (earlier error/tool JSON is skipped);
 - Values are collapsed to one line and trimmed; empty values aren't dropped (draft layer flags them red); over-40-char values are kept with an orange "costs more" hint; non-string values ignored;
 - No JSON at all → `ok: false`; the UI suggests checking that conversation; the table is untouched.
 
@@ -471,7 +545,7 @@ What the model sees: `system prompt → conversation history (cache hits as usua
 
 ```json
 {
-  "id": "job-...", "source": "summarize | import",
+  "id": "job-... | manual-...", "source": "summarize | import | manual",
   "sessionId": "...", "sessionTitle": "...", "rewriteAll": false,
   "createdAt": 1798022346000, "updatedAt": 1798022346000,
   "drafts": [{ "id": "dsh-memewiki", "name": "dsh-memewiki", "oldLine": "", "line": "……", "note": "" }]
@@ -480,8 +554,8 @@ What the model sees: `system prompt → conversation history (cache hits as usua
 
 **Joining** (`applySummaryDrafts`, the only write path into the entry table — drafts and manual edits both flow through it):
 
-- Only processes `source === 'plugin'` entries whose ids exist in the table; local entries never touched;
-- With `rewriteAll=false`, entries that already have a `line` are skipped (reported in `skippedExisting`);
+- Processes entries with `source === 'plugin'` **and `source === 'local'`** whose ids exist in the table (drafts for local tricks can join the carpool too); entries with the `ai` source are never touched;
+- With `rewriteAll=false`, entries that already have a `line` are skipped (reported in `skippedExisting`); **entries selected one-by-one in the config page (including ones with existing lines) carry `rewriteAll: true` with the start request** — selecting is intent, and joining overwrites the original line;
 - Empty sentences and unknown ids → `rejected`, values untouched; over 40 chars **passes** (soft reminder, not blocked here);
 - On success → writes the new sentence and **`enabled = true`**; joined entries are removed from the draft record; when it empties, the draft box clears (`drafts.json` set to `null`).
 
@@ -496,9 +570,22 @@ Normally, dsh-carpool reminds the model "what capabilities exist" on the human's
 1. **The human enables it** (the third tab "AI记" in settings; grayed out by default — the AI can't enable it itself);
 2. On enablement, the plugin does two things:
    - Adds an **"AI记" hub entry** to the table (`source: 'ai'`, reminded every 72 hours by default);
-   - Registers a model-callable tool **`ai_note`** (params: `note` content, optional `hours` cooldown);
+   - Registers a model-callable tool **`ai_note`** (required: `note` content, `schedule` trigger mode (time-based / message-interval), `duration` identity (longterm / once); with time-based, `hours` is required; with message-interval, `intervalMsgs` + `fallbackHours` are required);
 3. When the model wants to record something, it calls `ai_note`; content goes straight into the entry table (source `ai`) and flows through cooldowns, delivery modes, and per-conversation scopes like any other entry — delivered back to the model when due;
 4. **Source is visible at a glance**: AI-sourced entries inject with their own header `【顺风车·AI记】` (rendered separately from the human `【顺风车】`, each with its own header). You can scan what your AI has been thinking about lately; when something goes wrong, you know whose note it was.
+
+### Identity: long-term / one-shot (visible, switchable)
+
+Every memo carries an identity badge and a switch — no opening dialogs to guess:
+
+| Badge | Meaning | Interaction |
+|------|------|------|
+| **Hub** (gray) | The AI Notes doorbell entry, reminding the model the feature exists | Cannot be disabled or deleted |
+| **Long-term** (green) | Reminds on its rhythm until deleted / paused | Switch to "one-shot" anytime |
+| **One-shot** (orange) | Reminds once, then auto-closes after delivery (not deleted) | Switch back to "long-term" anytime |
+| **One-shot · delivered** (gray) | Reminded, auto-closed | Switching back to "long-term" **re-opens the reminder switch automatically**; or just flip the switch back on to hear it once more |
+
+Switching is one radio pair ("identity ● long-term ○ one-shot"), saved by the server instantly — whatever the AI recorded and whatever you change it to, it's all visible and editable.
 
 ### Positioning: a "reminder", not "external memory"
 
@@ -519,17 +606,17 @@ AI-recorded content re-enters the context on every cooldown — if the channel i
 |------|------|-----------|
 | Hard length cap | ≤ 60 chars per entry, longer is rejected | Smuggled long instructions; keeps the "short reminder" positioning |
 | Standing-instruction blacklist | Patterns like "from now on / always / whenever / uniformly" are rejected | Behavioral rules disguised as memos, re-injected every cycle |
-| Cooldown floor | AI-written cooldowns minimum 24 hours (human edits unaffected) | Self-written "presence spam" entries refreshing every hour |
+| Cooldown floor | AI-written cooldowns minimum 1 hour (60 minutes; human edits unaffected — they can go down to minutes) | Self-written "presence spam" entries refreshing every few minutes |
 | Dedup + total cap | Identical lines rejected; ≤ 50 memos total | Flooding and junk accumulation |
 | Source marker | Injected under the dedicated `【顺风车·AI记】` header | Hiding among human-written entries unnoticed |
 
 ### Why the hub entry can't be switched off
 
-The hub entry's line is "你有AI记：调 ai_note 工具记下想提醒自己的事，顺风车会按时递给你" ("You have AI Notes: call the ai_note tool to record things you want to be reminded of; Carpool will deliver them on schedule"). It is locked into the reminder list (UI and server both refuse to disable or delete it): **without it, the model forgets within days that AI Notes exists, and the ai_note tool becomes pointless**. The interval is editable by human and model alike; the switch is not. To stop entirely, turn off AI Notes (the tool unregisters, all AI-note entries stop participating, content is kept).
+The hub entry's line is "你有AI记：调 ai_note 工具记下想提醒自己的事，顺风车会按时递给你" ("You have AI Notes: call the ai_note tool to record things you want to be reminded of; Carpool will deliver them on schedule"). It is locked into the reminder list (UI and server both refuse to disable or delete it): **without it, the model forgets within days that AI Notes exists, and the ai_note tool becomes pointless**. The human can edit its interval (the model has no tool that can); the switch is not. To stop entirely, turn off AI Notes (the tool unregisters, all AI-note entries stop participating, content is kept).
 
 ### Boundaries and guardrails
 
-- **Default 72 hours**: hub and memos both; model-written cooldowns clamp to 24–720; humans can change freely;
+- **Default 72 hours**: hub and memos both; model-written cooldowns clamp to 1 hour – 30 days (60-minute floor); humans can change freely (down to 1 minute);
 - **AI write gates**: ≤ 60 chars, standing-instruction patterns rejected (see the table above);
 - **Dedup**: the same line (after whitespace collapse) is rejected a second time;
 - **50-memo cap**: prevents endless stuffing; when full, the model is told to delete old ones first; one-click clear (two-step confirm) is always available;
@@ -551,9 +638,9 @@ The hub entry's line is "你有AI记：调 ai_note 工具记下想提醒自己�
 
 | File | Contents | Written when |
 |------|------|--------|
-| `entries.json` | Entry table (array): `id / source / name / line / enabled / cooldownH / lastNotifiedAt / inCycle / missing` | Reminder fired, scan, settings-page edits, draft joins, clear |
-| `settings.json` | Global settings: `mode` (`round`/`random`/`all`), `pickN`, `maxPerShot`, `aiNote` | Global settings changed |
-| `scopes.json` | `{ scopes: {session: scope}, states: {session: {entry: {lastNotifiedAt, inCycle}}} }` | Reminder fired, scope saved/reset, references cleaned after delete/clear |
+| `entries.json` | Entry table (array): `id / source / name / line / enabled / cooldownMin / trigger / intervalMsgs / fallbackMin / once / command / path / lastNotifiedAt / inCycle / missing` (`command / path` only on local entries; `cooldownMin` is minutes, old `cooldownH` still read for compatibility) | Reminder fired, scan, settings-page edits, draft joins, clear |
+| `settings.json` | Global settings: `mode` (`round`/`random`/`all`), `pickN`, `maxPerShot`, `aiNote` (AI Notes switch) | Global settings changed / AI Notes toggled |
+| `scopes.json` | `{ scopes: {session: scope}, states: {session: {entry: {lastNotifiedAt, inCycle, msgSinceRemind}}} }` | Reminder fired, scope saved/reset, references cleaned after delete/clear |
 | `drafts.json` | Current draft-box record (absent/`null` when empty) | Summarize done, import, blur-save, join, discard |
 
 Writes use "temp file + `rename`" atomic replacement; any corrupt or missing file falls back to defaults rather than breaking the plugin.
@@ -566,7 +653,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 |------|------|------|
 | GET | `/state` | Entry table + settings + data dir |
 | POST | `/settings` | Save global settings |
-| POST | `/entry/save` | Edit one entry (switch, one-liner, cooldown, name, state) |
+| POST | `/entry/save` | Edit one entry (switch, one-liner, cooldown, trigger mode, identity; names editable only on local entries — plugin names are read-only) |
 | POST | `/entry/create` | Create a local entry |
 | POST | `/entry/delete` | Delete an entry |
 | POST | `/entries/clear-plugins` | Clear all plugin-sourced entries (keeps local, cleans scope references) |
@@ -582,7 +669,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 | POST | `/summarize/apply` | Join checked drafts into the table (+ decrement draft box) |
 | POST | `/summarize/discard` | Abandon the in-memory job (draft box untouched) |
 | GET | `/drafts` | Read draft box |
-| POST | `/drafts/manual` | Manual drafts: generate drafts for plugins without a one-liner (free) |
+| POST | `/drafts/manual` | Manual drafts: generate drafts by hand for selected entries (plugins/local, including overwriting existing lines) (free) |
 | POST | `/drafts/update` | Edit draft lines (blur-save) |
 | POST | `/drafts/discard` | Clear draft box (two-step confirm in UI) |
 | POST | `/summarize/import` | Import drafts from past conversation history (no model calls) |
@@ -596,7 +683,8 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 
 | Item | Requirement |
 |----|------|
-| DeepSeek Harness | `>= 0.2.2-rc.3`. **Actually installed and verified on 0.2.2-rc.3**; since 0.2.2-rc.5, `sessionController.prompt()` requires an `AbortSignal` as its second argument — this plugin has always passed one explicitly, so rc.3 and rc.5+ work through the same code path; larger updates (0.3+) are untested and would need adaptation if interfaces change. `engines.dsh` is declared in `package.json` |
+| DeepSeek Harness | **tested working on both `0.2.2-rc.3` and `0.3.0-rc.5`** (rc.5 verified in an isolated sandbox: `agent/pre-step` hook signature, `tools.register` validation, Web API, and data persistence all identical); since rc.5, `sessionController.prompt()` requires an `AbortSignal` — this plugin has always passed one explicitly. `engines.dsh` is declared in `package.json` |
+| DSH version upgrades | No migration needed: plugin data (`~/.dsh/plugins-data/dsh-carpool/`) is version-independent — old and new DSH versions can be swapped freely |
 | Node.js | `>= 22` (ESM, `node:test`, `Array.prototype.at`, etc.) |
 | Runtime dependencies | None; runtime only uses DSH-provided `ctx` services and the optional `createUserMessage` from `@deepseek-ai/dsh-llm` (falls back to an identically-structured frozen message object when unavailable) |
 | Platform | Windows / macOS / Linux (pure Node APIs, no native modules) |
@@ -618,11 +706,11 @@ node --test tests/*.test.mjs
 npm test
 ```
 
-Currently: **92 tests, all passing**, three layers:
+Currently: **98 tests, all passing**, three layers:
 
-- `tests/core.test.mjs` (24): 40-char soft-reminder boundaries (long lines saved, never truncated or rejected), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/24h floor/50 cap, ai source and switch normalization, per-source injection markers);
-- `tests/host.test.mjs` (31): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header), manual drafts (/drafts/manual generate/replace/over-write rejection/unknown-id skip/apply via jobId match);
-- `tests/client.test.mjs` (38): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), toolbar "fill in yourself (free)" shortcut to the manual-fill view, persistent draft-box button with empty-box paths, etc.
+- `tests/core.test.mjs` (24): 40-char soft-reminder boundaries (long lines saved, never truncated or rejected), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/60-minute floor/50 cap, ai source and switch normalization, per-source injection markers);
+- `tests/host.test.mjs` (32): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header), manual drafts (/drafts/manual generate/replace/overwrite drafts carry the old line/unknown-id skip/apply via jobId match/rewriteAll overwrite path), msg counter increments and time-fallback due, once reminders auto-close after delivery, trigger switching zeroes counters, /entry/save new-field validation;
+- `tests/client.test.mjs` (42): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), toolbar "fill in yourself (free)" shortcut to the manual-fill view, persistent draft-box button with empty-box paths, minute-level cooldown input with unit switching (cooldownMin conversion), trigger-mode radio revealing interval/fallback inputs, summarize config page (plugin/local tab routing, per-entry AI/fill-yourself radios, two select-all shortcuts, style input with example chips, old-conversation list collapsed/expanded/collapsed by default, mixed mode fills sentences first then auto-starts the AI), quick bulk-add of local tricks (name-only entry in the dialog, empty lines excluded from reminders by default), overwrite warning (existing lines flagged red "selecting will overwrite"), local entries' "AI-summarize extras" persistence and auto-loading in the summarize page, AI Notes identity badges (hub/long-term/one-shot/delivered) and identity radio switching (delivered → long-term re-opens the switch), etc.
 
 ### Offline preview (see the UI without installing DSH)
 
@@ -679,13 +767,13 @@ It doesn't. The `agent/pre-step` hook appends a fixed-template note (`【顺风�
 No. Zero runtime model calls — reminders are pure string concatenation. The only token spend is "Summarize", which you click yourself (with an explicit confirmation). All data stays local; no internet access.
 
 **Q: What is "AI Notes" (AI记)? Is it safe?**
-A memo channel for the AI itself (off by default; a human must enable it): the model records "things to remind itself of" via the `ai_note` tool, delivered back when due with a distinct `【顺风车·AI记】` marker. Anti-abuse gates: ≤60 chars per entry, standing-instruction patterns ("always / whenever / uniformly") rejected, cooldown ≥24h, dedup, 50-entry cap. The AI can only write — editing, deleting, and clearing belong to the human.
+A memo channel for the AI itself (off by default; a human must enable it): the model records "things to remind itself of" via the `ai_note` tool, delivered back when due with a distinct `【顺风车·AI记】` marker. Anti-abuse gates: ≤60 chars per entry, standing-instruction patterns ("always / whenever / uniformly") rejected, cooldown ≥1 hour, dedup, 50-entry cap. The AI can only write — editing, deleting, and clearing belong to the human.
 
 **Q: Is my data uploaded anywhere?**
 No. Everything lives in `~/.dsh/plugins-data/dsh-carpool/` (four JSON files; copying them to the same path on a new machine completes migration). No internet access at runtime; the only outbound action is the user message sent when you personally trigger "Summarize".
 
 **Q: Is uninstalling / disabling a hassle?**
-No. Temporarily: flip an entry's reminder switch, or disable AI Notes entirely. Fully uninstall: remove `dsh-carpool` from the DSH plugin directory and optionally delete the data directory — no leftover processes, no timers.
+No. Temporarily: flip a regular entry's reminder switch (the AI Notes hub entry's switch is locked — to stop AI Notes you must turn the whole feature off); fully uninstall: remove `dsh-carpool` from the DSH plugin directory and optionally delete the data directory — no leftover processes, no timers.
 
 **Q: How do message-interval and time cooldown relate? Will it remind twice?**
 With "message-interval", time becomes a fallback: normally it reminds every N messages; if the user leaves too long and the count never builds up, a forced reminder fires past the fallback window. The same entry gets exactly one reminder per round (whichever comes first; the counter resets after delivery) — never twice.
@@ -699,8 +787,20 @@ Down to 1 minute, up to 30 days. The input has minute/hour/day unit switching, s
 **Q: What is a one-shot reminder?**
 `ai_note` requires the model to pick "long-term" or "one-shot": one-shot delivers once, then auto-closes (not deleted) — the settings page marks it "one-shot · delivered", and you can re-enable, switch trigger modes, or flip it to long-term anytime.
 
+**Q: How does Summarize work now? Can I write some entries myself and let the AI write others?**
+Yes. The config page gives each entry a "AI summarize / fill in yourself" radio pair — mix freely (with "all ×" shortcuts too). When "fill in yourself" entries exist, you write their sentences before sending; once saved, the AI task starts automatically and both results merge into one draft record. The prompt sent to the AI is customizable too (the "summarize style" input with three examples; empty uses the default).
+
+**Q: How do I have the AI summarize a local trick (like RVC)?**
+Click "Summarize" on the local tab → pick "AI summarize" per trick → help it locate via extras: command line, or disk path (both persist in the local entry card's "AI-summarize extras" and auto-load at summarize time). Know neither? Check "no command line, no location either" — the agent will search the computer itself (red warning: this costs more tokens).
+
+**Q: Can Summarize rewrite entries that already have a one-liner?**
+Yes. The config list shows every entry; existing lines are flagged red "existing line · selecting will overwrite it" — select it, summarize or hand-fill, and joining replaces the original line.
+
+**Q: How do I turn an AI one-shot memo back into long-term?**
+Every memo on the AI Notes tab has an "identity ● long-term ○ one-shot" radio — just switch it. When a delivered one-shot (gray badge) flips back to long-term, the auto-closed reminder switch re-opens automatically.
+
 **Q: How does it relate to MCP or other tool-reminder approaches?**
-No dependency. dsh-carpool provides no tools and proxies no calls — it does exactly one thing: remind the model which local capabilities exist. MCP servers, DSH plugins, local scripts — anything visible inside a DSH session can ride along.
+No dependency. dsh-carpool **by default** provides no tools and proxies no calls (the one exception is `ai_note`, registered after a human enables AI Notes, which can only add memos) — it does exactly one thing: remind the model which local capabilities exist. MCP servers, DSH plugins, local scripts — anything visible inside a DSH session can ride along.
 
 ---
 
@@ -714,12 +814,12 @@ No dependency. dsh-carpool provides no tools and proxies no calls — it does ex
 | "All" mode | Everything due goes **in one shot, unlimited**; `pickN` / `maxPerShot` don't apply; ordered least-recently-reminded first. The UI flashes a yellow warning about token cost; use "round-robin" (default) if you'd rather not |
 | The one-liner is the only model-visible content | Plugin descriptions are never injected in full; 40 chars is a **soft goal** — over is flagged red but saves anyway (no blocking, no truncation); for full docs use "Copy full docs" |
 | Not-joined plugins | Recorded in the table (for scanning/uninstall recovery) but `enabled=false` with no line — never reminded, not shown in the plugin tab |
-| Summarize reply parsing | Only fenced ` ```json ` blocks or bare `{...}`, taking the **last** plausible one; failures are reported honestly with a copy-instruction fallback — the table is never force-edited |
+| Summarize reply parsing | Only fenced ` ```json ` blocks or bare `{...}`, scanning **bottom-up** for the first one that parses as an object (earlier broken blocks skipped); failures are reported honestly with a copy-instruction fallback — the table is never force-edited |
 | Summarize conversations | Titled `顺风车 · 概括插件`; an in-progress summarize conversation never receives carpool reminders |
 | Clearing plugin entries | Only clears the carpool table, never uninstalls plugins; rescan/reboot lists them again (default not-joined) |
 | Deleted entries referenced in scopes | Clear/delete also removes their ids from `scopes`/`states` — no dangling references |
 | One draft box | Only one draft record at a time (new summarize/import replaces it); a yellow banner in the dialog says so |
-| DSH versions | Actually installed and verified on 0.2.2-rc.3; since 0.2.2-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one — compatible); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed |
+| DSH versions | **tested working on both 0.2.2-rc.3 and 0.3.0-rc.5** (rc.5 verified in an isolated sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed |
 | Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model edit or remove existing entries itself (the one exception is `ai_note` after a human enables AI Notes: it can only add memos, under stricter validation) |
 
 ---
