@@ -43,7 +43,7 @@
   - [Fill in yourself & local-capability summarization (free channel + AI dual path)](#fill-in-yourself--local-capability-summarization-free-channel--ai-dual-path)
   - [Importing drafts from past conversations](#importing-drafts-from-past-conversations)
   - [Rescan and cleanup](#rescan-and-cleanup)
-  - [AI Notes (AI记): the AI's own memo pad](#ai-notes-ai记-the-ais-own-memo-pad)
+- [AI Notes (AI记): the AI's own memo pad](#ai-notes-ai记-the-ais-own-memo-pad)
   - [Identity: long-term / one-shot (visible, switchable)](#identity-long-term--one-shot-visible-switchable)
 - [How It Works](#how-it-works)
   - [Architecture](#architecture)
@@ -198,7 +198,7 @@ After installation:
 
 1. Open DSH **Settings → Carpool (顺风车)**.
 2. Click **"一键概括" (Summarize)** in the plugin tab's toolbar → in the config page, pick "AI summarize / fill in yourself" per entry (all-AI by default; mixing is fine) → click "pick an old conversation to summarize" or "＋ create a new conversation to summarize" → confirm the token cost explicitly.
-3. Fill in the sentences for your "fill in yourself" entries first; then the model reads the plugin sources and returns JSON — drafts appear automatically and are already saved to the **draft box** (your sentences and the AI's merge into the same record).
+3. Fill in the sentences for your "fill in yourself" entries first; when AI-summarize entries exist, the model reads the plugin sources and returns JSON — drafts appear automatically and are already saved to the **draft box** (your sentences and the AI's merge into the same record); if everything is "fill in yourself", you're done once the sentences are saved — no AI task at all.
 4. In the dialog (or later via "Draft box"), **check** the entries you want — you can tweak the lines inline. Click **"Join carpool"**: the one-liners are filled in, reminder switches flip on, and entries appear in the plugin list.
 5. Send any message in any conversation; the model sees this right before it speaks:
    ```
@@ -218,7 +218,7 @@ Top to bottom:
 1. **Title & one-line description**: it only glances at its ledger when you send a message; you say nothing, it doesn't move at all;
 2. **Global settings**: delivery mode, entries per reminder, max per shot;
 3. **Per-conversation scope (no cross-talk)**: lists your conversations, one scope each;
-4. **Entry table**: three tabs — `Plugins (n)` / `Local (n)` / `AI记 (n)`; the "Draft box", "Summarize", and "Fill in yourself (free)" buttons are on every tab (each manages only that tab's entries);
+4. **Entry table**: three tabs — `Plugins (n)` / `Local (n)` / `AI记 (n)`; the "Draft box", "Summarize", and "Fill in yourself (free)" buttons are on every tab (each manages only that tab's entries; the AI Notes tab is the exception — AI entries don't go through summarization, so those two buttons show an empty list there; the draft box works as usual);
 5. **Footer**: the hard rules and the data-directory path.
 
 > The plugin tab lists only **joined** plugins (those with a one-liner); unjoined ones appear as a one-line count hint and never clutter the list.
@@ -326,7 +326,7 @@ The **summarize style** is fully customizable: the default "one sentence, ~40 ch
 
 "Fill in yourself" and "AI summarize" share one config page; the entry point is on each tab's toolbar (the plugin tab manages plugins, the local tab manages local tricks — never mixed):
 
-- **Fill in yourself (free)**: check entries, write each one's sentence (~40 chars is cheapest) → save to the draft box → check and "Join carpool"; zero tokens end to end;
+- **Fill in yourself (free)**: check entries, write each one's sentence (~40 chars is cheapest) → save to the draft box → check and "Join carpool"; zero tokens end to end; entries that already have a line are in the list too — selecting one will overwrite it;
 - **AI summarize for local tricks**: click "Summarize" on the local tab, pick "AI summarize" per trick — the AI writes using its own knowledge plus the extras you provide. Extras come in three kinds (all persistently saved in each local entry card's "AI-summarize extras ▾" and auto-loaded at summarize time):
   - **Command line** (e.g. `rvc.exe --help`);
   - **Disk path** (the AI will go read that folder);
@@ -788,7 +788,7 @@ Down to 1 minute, up to 30 days. The input has minute/hour/day unit switching, s
 `ai_note` requires the model to pick "long-term" or "one-shot": one-shot delivers once, then auto-closes (not deleted) — the settings page marks it "one-shot · delivered", and you can re-enable, switch trigger modes, or flip it to long-term anytime.
 
 **Q: How does Summarize work now? Can I write some entries myself and let the AI write others?**
-Yes. The config page gives each entry a "AI summarize / fill in yourself" radio pair — mix freely (with "all ×" shortcuts too). When "fill in yourself" entries exist, you write their sentences before sending; once saved, the AI task starts automatically and both results merge into one draft record. The prompt sent to the AI is customizable too (the "summarize style" input with three examples; empty uses the default).
+Yes. The config page gives each entry a "AI summarize / fill in yourself" radio pair — mix freely (with "all ×" shortcuts too). When "fill in yourself" entries exist, you write their sentences before sending; once saved, the AI task starts automatically and both results merge into one draft record. The prompt sent to the AI is customizable too (the "summarize style" input with three examples; empty uses the default). If you'd rather skip the config page entirely, the toolbar's "fill in yourself (free)" goes straight to pure manual fill with no AI involved.
 
 **Q: How do I have the AI summarize a local trick (like RVC)?**
 Click "Summarize" on the local tab → pick "AI summarize" per trick → help it locate via extras: command line, or disk path (both persist in the local entry card's "AI-summarize extras" and auto-load at summarize time). Know neither? Check "no command line, no location either" — the agent will search the computer itself (red warning: this costs more tokens).
