@@ -1476,3 +1476,72 @@ test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；�
   assert.equal(saved.enabled, true)
   assert.equal(store.loadDrafts(), null, '草稿箱扣空清空')
 }))
+
+test('一键概括：ids/style/localExtras 透传进提示词；混合模式把草稿箱里的手填草稿并进同一份', withTempEnv(async (dir) => {
+  const store = createStore(dir)
+  store.saveEntries([
+    entry({ id: 'p2', name: '插件二', line: '' }),
+    entry({ id: 'l1', source: 'local', name: 'RVC', line: '' }),
+    entry({ id: 'l2', source: 'local', name: '配音脚本', line: '' }),
+  ])
+  const bundles = [{ name: 'p2', installed: true, availability: 'profile', meta: { title: '插件二' } }]
+  const sessions = [{ sessionId: 's-real', blank: false, running: false, updatedAt: 5 }]
+  const { ctx, routes, sum } = makeFakeCtx({
+    bundles,
+    sessions,
+    titles: { 's-real': '面试复盘' },
+    sum: {
+      stateResult: { cursor: 10, active: true, running: false },
+      waitHandler: async () => ({
+        reason: 'idle',
+        state: { cursor: 12 },
+        output: { records: [replyRecord(12, '好：\n' + jsonFence({ p2: '查天气用的插件' }))] },
+      }),
+    },
+  })
+  apply(ctx)
+  await tick()
+
+  // 混合模式前置：用户先把「自己填」的 l2 存进了草稿箱（manual 来源）
+  let r = await callRoute(routes, '/dsh-carpool/drafts/manual', {
+    body: { items: [{ id: 'l2', line: '我自己的配音脚本目录' }] },
+  })
+  assert.equal(r.json.ok, true)
+
+  // start：只概括 p2（插件）和 l1（本地）；自定义概括要求；l1 带补充信息
+  r = await callRoute(routes, '/dsh-carpool/summarize/start', {
+    body: {
+      sessionId: 's-real',
+      newSession: false,
+      ids: ['p2', 'l1'],
+      style: '不超过 40 字，更简略更简单，但要概括准。',
+      localExtras: { l1: { command: 'rvc infer --help', path: '', unknown: false } },
+    },
+  })
+  assert.equal(r.json.ok, true)
+  assert.equal(r.json.count, 2)
+
+  // 发出的消息：包含自定义要求、本地补充信息、l1 行；不包含 l2（用户自己填的）
+  const sent = sum.promptCalls[0].content[0].text
+  assert.match(sent, /不超过 40 字，更简略更简单，但要概括准。/)
+  assert.match(sent, /命令行：rvc infer --help/)
+  assert.match(sent, /本地能力/)
+  assert.match(sent, /- l1 /)
+  assert.match(sent, /- p2 /)
+  assert.doesNotMatch(sent, /- l2 /)
+
+  await tick()
+  await tick()
+  r = await fetchStatus(routes, r.json.jobId)
+  assert.equal(r.json.status, 'done')
+  // 草稿 = AI 写的 p2/l1 + 手填的 l2（同一份草稿，手填的没被冲掉）
+  const ids = r.json.drafts.map((d) => d.id).sort()
+  assert.deepEqual(ids, ['l1', 'l2', 'p2'])
+  const l2 = r.json.drafts.find((d) => d.id === 'l2')
+  assert.equal(l2.line, '我自己的配音脚本目录')
+  const l1 = r.json.drafts.find((d) => d.id === 'l1')
+  assert.equal(l1.line, '', 'AI 漏写的条目留空草稿（note 提示），由用户在草稿箱里补')
+  // 落盘的草稿箱也是同一份
+  const draft = store.loadDrafts()
+  assert.equal(draft.drafts.length, 3)
+}))

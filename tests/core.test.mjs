@@ -395,29 +395,32 @@ test('生成草稿：模型漏写的、给空的、超长的都要标出来', ()
   assert.match(drafts[3].note, /没写这一条/)
 })
 
-test('采用草稿：只碰插件条目；默认跳过已写过的一句话；空句拒收、超 40 字不再拒收；本地条目原样不动', () => {
+test('采用草稿：碰插件和本地条目（ai 来源不碰）；默认跳过已写过的一句话；空句拒收、超 40 字不再拒收', () => {
   const entries = [
     entry({ id: 'p-empty', line: '' }),
     entry({ id: 'p-written', line: '用户手写的' }),
     entry({ id: 'l1', source: 'local', name: '本地', line: '' }),
+    entry({ id: 'ai-x', source: 'ai', name: 'AI记', line: '' }),
   ]
   const drafts = [
     { id: 'p-empty', line: '新写的一句话' },
     { id: 'p-written', line: '模型想覆盖' },
-    { id: 'l1', line: '模型乱入本地' },
+    { id: 'l1', line: '本地本事的一句话' },
+    { id: 'ai-x', line: '不许碰 AI 条目' },
   ]
   let r = applySummaryDrafts(entries, drafts, { rewriteAll: false })
-  assert.deepEqual(r.applied.map((x) => x.id), ['p-empty'])
+  assert.deepEqual(r.applied.map((x) => x.id).sort(), ['l1', 'p-empty'], '空句子插件和空句子本地都能被草稿补上')
   assert.equal(r.entries.find((e) => e.id === 'p-empty').line, '新写的一句话')
   assert.equal(r.entries.find((e) => e.id === 'p-written').line, '用户手写的')
-  assert.equal(r.entries.find((e) => e.id === 'l1').line, '')
+  assert.equal(r.entries.find((e) => e.id === 'l1').line, '本地本事的一句话')
+  assert.equal(r.entries.find((e) => e.id === 'ai-x').line, '', 'ai 来源一个字不动')
   assert.deepEqual(r.skippedExisting.map((x) => x.id), ['p-written'])
 
-  // 勾了全部重写：已写过的也覆盖，本地仍不动
+  // 勾了全部重写：已写过的也覆盖，ai 来源仍不动
   r = applySummaryDrafts(entries, drafts, { rewriteAll: true })
-  assert.deepEqual(r.applied.map((x) => x.id).sort(), ['p-empty', 'p-written'])
+  assert.deepEqual(r.applied.map((x) => x.id).sort(), ['l1', 'p-empty', 'p-written'])
   assert.equal(r.entries.find((e) => e.id === 'p-written').line, '模型想覆盖')
-  assert.equal(r.entries.find((e) => e.id === 'l1').line, '')
+  assert.equal(r.entries.find((e) => e.id === 'ai-x').line, '', 'ai 来源仍不碰')
 
   // 超 40 字：不再拒收（软提醒而已），照常写进去；空句仍拒收
   r = applySummaryDrafts([entry({ id: 'p-empty', line: '' })], [

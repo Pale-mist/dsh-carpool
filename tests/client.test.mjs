@@ -201,7 +201,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const items = Array.isArray(body.items) ? body.items : []
     const mDrafts = []
     for (const it of items) {
-      const e = server.entries.find((x) => x.id === it.id && x.source === 'plugin' && !x.missing)
+      const e = server.entries.find((x) => x.id === it.id && (x.source === 'plugin' || x.source === 'local') && !x.missing)
       const line = String(it.line || '').replace(/\s+/g, ' ').trim()
       if (!e || !line) continue
       if (e.line.trim()) continue
@@ -269,7 +269,7 @@ globalThis.fetch = async (url, opts = {}) => {
       const text = String(d.line || '').trim()
       // 跟真后端一致：只有空句子才拒收；超 40 字放行（只是更费 token）
       if (!text) { rejected.push({ id: d.id, name: '', reason: '一句话是空的' }); continue }
-      const e = server.entries.find((x) => x.id === d.id && x.source === 'plugin')
+      const e = server.entries.find((x) => x.id === d.id && (x.source === 'plugin' || x.source === 'local'))
       if (!e) continue
       if (body.rewriteAll !== true && e.line.trim()) continue
       e.line = text
@@ -956,18 +956,14 @@ const draftPickBox = (id) =>
 const summarizeStartCalls = () => server.calls.filter((c) => c.url === '/dsh-carpool/summarize/start')
 const summarizeApplyCalls = () => server.calls.filter((c) => c.url === '/dsh-carpool/summarize/apply')
 
-test('一键概括：按钮和备注只在「来自插件」页；弹窗能搜对话、勾全部重写、点新建进确认', async () => {
+test('一键概括：配置页——每条可选 AI/自己填、快捷全选、搜对话、新建进确认', async () => {
   fresh()
   await settle()
   assert.ok(button('一键概括'), '来自插件页应有「一键概括」按钮')
-  assert.ok(!treeText().includes('「一键概括」会让 agent 去读插件源码'), '重复的说明段落已精简（说明留在弹窗和按钮提示里）')
-
-  // 本地页：按钮和备注都不在
+  // 本地页：按钮不在
   await click('本地（1）')
   renderApp()
   assert.equal(button('一键概括'), undefined)
-  assert.ok(!treeText().includes('一键概括」会让 agent'))
-
   await click('来自插件（2）')
   renderApp()
   await click('一键概括')
@@ -975,39 +971,38 @@ test('一键概括：按钮和备注只在「来自插件」页；弹窗能搜�
   assert.equal(summarizeStartCalls().length, 0, '刚打开弹窗不该发 start')
   assert.equal(findAll((n) => n.p && n.p.role === 'dialog').length, 1)
   let t = treeText()
-  assert.ok(t.includes('一键概括 · 选一条对话来做'))
-  assert.ok(t.includes('会消耗 token'))
+  assert.ok(t.includes('一键概括 · 配置谁来写'))
+  assert.ok(t.includes('AI 概括') && t.includes('自己填'), '每条有模式 radio')
+  assert.ok(t.includes('将 AI 概括 2 条'), 'p2（空插件）+ l1（空本地）默认都是 AI → 2 条')
+  assert.ok(t.includes('＋ 新建一条对话来概括'))
   assert.ok(t.includes('OC 人物关系网 · 调试'))
   assert.ok(t.includes('面试复盘'))
-  assert.ok(t.includes('将处理 1 个插件（只补「一句话」空着的）'), 'p1 有句子、p3 未安装，只剩 p2 → 1 个')
-  assert.ok(t.includes('＋ 新建一条对话'))
-
   // 搜索能筛
   change(findAll((n) => n.t === 'input' && n.p.placeholder === '搜对话标题…')[0], '复盘')
   renderApp()
   t = textOf(findAll((n) => n.p && n.p.role === 'dialog')[0])
   assert.ok(t.includes('面试复盘'))
   assert.ok(!t.includes('OC 人物关系网 · 调试'))
-
-  // 勾「全部重写」→ 数量变 2（p1 + p2，未安装的 p3 不算）
-  const box = rewriteBox()
-  assert.equal(box.p.checked, false)
-  await box.p.onChange({ target: { checked: true } })
+  // 全部自己填 → AI 部分整体退场，出现免费下一步
+  await click('全部自己填')
   renderApp()
-  assert.ok(treeText().includes('将处理 2 个插件（全部重写）'))
-
+  assert.ok(treeText().includes('自己填 2 条：不花 token'))
+  assert.ok(treeText().includes('下一步：自己填（免费）'))
+  assert.ok(!treeText().includes('＋ 新建一条对话来概括'), '纯手填不需要选对话')
+  // 全部 AI 概括 → 回到默认
+  await click('全部 AI 概括')
+  renderApp()
+  assert.ok(treeText().includes('将 AI 概括 2 条'))
   // 点新建 → 确认条
-  await click('＋ 新建一条对话')
+  await click('＋ 新建一条对话来概括')
   renderApp()
   t = treeText()
   assert.ok(t.includes('一键概括 · 确认发送'))
-  assert.ok(t.includes('将在新建的对话《顺风车 · 概括插件》里新增一条消息，让 agent 阅读 2 个插件的源码并概括，会消耗 token。'))
+  assert.ok(t.includes('让 agent 概括 2 个条目'))
   assert.equal(summarizeStartCalls().length, 0, '确认前不该发 start')
-
-  // 返回重选 → 回到选对话；再取消关闭
   await click('返回重选')
   renderApp()
-  assert.ok(treeText().includes('一键概括 · 选一条对话来做'))
+  assert.ok(treeText().includes('一键概括 · 配置谁来写'))
   await click('取消')
   renderApp()
   assert.equal(findAll((n) => n.p && n.p.role === 'dialog').length, 0)
@@ -1026,7 +1021,7 @@ test('一键概括：选对话 → 确认才发 start → 等回复 → 草稿�
   await clickNode(row)
   renderApp()
   let t = treeText()
-  assert.ok(t.includes('将在对话《面试复盘》里新增一条消息，让 agent 阅读 1 个插件的源码并概括，会消耗 token。'))
+  assert.ok(t.includes('将在对话《面试复盘》里新增一条消息，让 agent 概括 2 个条目（插件读源码、本地能力靠补充信息和它的知识），会消耗 token。'), 'p2（空插件）+ l1（空本地）默认都是 AI')
   assert.equal(summarizeStartCalls().length, 0, '点确认前不能发')
 
   // 确认发送
@@ -1034,7 +1029,7 @@ test('一键概括：选对话 → 确认才发 start → 等回复 → 草稿�
   await settle()
   const start = summarizeStartCalls()[0]
   assert.ok(start, '确认后才发 start')
-  assert.deepEqual(start.body, { sessionId: 's-2', newSession: false, rewriteAll: false })
+  assert.deepEqual(start.body, { sessionId: 's-2', newSession: false, ids: ['p2', 'l1'], style: '', localExtras: { l1: { command: '', path: '', unknown: false } } })
   t = treeText()
   assert.ok(t.includes('已发到对话《面试复盘》'))
   assert.ok(t.includes('正在等它读完回复'))
@@ -1086,20 +1081,36 @@ test('一键概括：选对话 → 确认才发 start → 等回复 → 草稿�
   assert.ok(lineInputs().some((n) => n.p.value === '查未来几天天气，出门前看看'), '加入后出现在插件列表里')
 })
 
-test('一键概括：勾全部重写 + 新建对话 → start 带 newSession / rewriteAll', async () => {
+test('一键概括：自定义概括要求与 ids 随 start 发出（「全部重写」勾选已被逐条配置取代）', async () => {
   fresh()
   await settle()
   await click('一键概括')
   await settle()
-  await rewriteBox().p.onChange({ target: { checked: true } })
+  assert.ok(!treeText().includes('全部重写'), '旧的「全部重写」勾选已被逐条配置取代')
+  const styleBox = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('默认：一句话'))[0]
+  assert.ok(styleBox, '配置页应有概括要求输入框（留空用默认）')
+  // 示例按钮：点一下填入输入框
+  const chip = findAll((n) => n.t === 'button' && textOf(n).includes('示例：'))[0]
+  assert.ok(chip, '应有三条示例')
+  await clickNode(chip)
   renderApp()
-  await click('＋ 新建一条对话')
+  const boxAfter = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('默认：一句话'))[0]
+  assert.notEqual(boxAfter.p.value, '', '点示例应填进输入框')
+  change(boxAfter, '不超过 40 字，更简略更简单，但要概括准。')
   renderApp()
-  assert.ok(treeText().includes('将在新建的对话《顺风车 · 概括插件》里新增一条消息，让 agent 阅读 2 个插件的源码并概括，会消耗 token。'))
+  await click('＋ 新建一条对话来概括')
+  renderApp()
+  assert.ok(treeText().includes('让 agent 概括 2 个条目'))
   await click('确认发送（会消耗 token）')
   await settle()
   const start = summarizeStartCalls()[0]
-  assert.deepEqual(start.body, { sessionId: null, newSession: true, rewriteAll: true })
+  assert.deepEqual(start.body, {
+    sessionId: null,
+    newSession: true,
+    ids: ['p2', 'l1'],
+    style: '不超过 40 字，更简略更简单，但要概括准。',
+    localExtras: { l1: { command: '', path: '', unknown: false } },
+  })
   assert.ok(treeText().includes('已发到对话《顺风车 · 概括插件》'))
 })
 
@@ -1183,7 +1194,7 @@ test('一键概括：回复没格式 → 显示错误和它回了什么，表不
 
   await click('返回重选')
   renderApp()
-  assert.ok(treeText().includes('一键概括 · 选一条对话来做'))
+  assert.ok(treeText().includes('一键概括 · 配置谁来写'))
   await click('取消')
   renderApp()
   assert.equal(findAll((n) => n.p && n.p.role === 'dialog').length, 0)
@@ -1610,36 +1621,41 @@ test('AI记：一键清空备忘两步确认；入口保留、tab 条数归零',
   assert.ok(treeText().includes('AI记（0）'))
 })
 
-test('手填草稿：一键概括弹窗「我自己填」入口 → 勾选扫描到的空句子插件自己写 → 存草稿箱 → 加入', async () => {
+test('手填草稿：配置页把条目切成「自己填」→ 下一步直达手填（含本地条目）→ 存草稿箱 → 加入', async () => {
   fresh()
   await settle()
   await click('一键概括')
   await settle()
-  // pick 步骤出现手填入口
-  const myBtn = button('我自己填')
-  assert.ok(myBtn, '一键概括弹窗应有「我自己填」入口')
-  await clickNode(myBtn)
+  // 配置页：p2、l1 默认都是 AI 概括；两个都切成「自己填」→ 纯手填走免费下一步
+  for (const id of ['p2', 'l1']) {
+    const radios = findAll((n) => n.t === 'input' && n.p.type === 'radio' && n.p.name === 'mode-' + id)
+    assert.equal(radios.length, 2, id + ' 应有两个模式 radio')
+    await radios[1].p.onChange({ target: { checked: true } })
+  }
   renderApp()
-  // 只列「装着但没写一句话」的插件：p2 空 → 列；p1 有句子 → 不列；p3 未安装 → 不列
-  let t = treeText()
-  assert.ok(t.includes('天气查询'), '空句子的插件应出现在手填列表')
-  const boxes = checkboxes().filter((n) => String(n.p.name || '').startsWith('manual-pick-'))
-  assert.equal(boxes.length, 1, '手填列表只有 p2 一行（p1 已有句子、p3 未安装，都不列）')
-  assert.equal(boxes[0].p.checked, true, '默认全选')
-  // 写一句话并保存
+  assert.ok(treeText().includes('自己填 2 条：不花 token'))
+  await click('下一步：自己填（免费）')
+  renderApp()
+  // 手填列表：p2（插件）+ l1（本地）都在
   const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
-  assert.equal(inputs.length, 1)
+  assert.equal(inputs.length, 2, 'p2 + l1 两行')
+  const boxes = checkboxes().filter((n) => String(n.p.name || '').startsWith('manual-pick-'))
+  assert.equal(boxes.length, 2)
+  assert.ok(boxes.every((n) => n.p.checked === true), '默认全选')
   change(inputs[0], '查未来一周天气')
+  change(inputs[1], '我自己的周报模板')
   renderApp()
   await click('存进草稿箱（免费）')
   await settle()
   const call = server.calls.find((c) => c.url === '/dsh-carpool/drafts/manual')
   assert.ok(call, '应发手动草稿请求')
-  assert.deepEqual(call.body.items, [{ id: 'p2', line: '查未来一周天气' }])
-  // 进入草稿界面
+  assert.deepEqual(call.body.items, [
+    { id: 'p2', line: '查未来一周天气' },
+    { id: 'l1', line: '我自己的周报模板' },
+  ])
   renderApp()
   assert.ok(treeText().includes('已存进草稿箱（没花 token）'))
-  // 勾选加入顺风车
+  // 勾选加入顺风车（本地条目也能加）
   await draftPickBox('p2').p.onChange({ target: { checked: true } })
   renderApp()
   await click('加入顺风车')
@@ -1659,7 +1675,7 @@ test('手填草稿：设置页工具栏「自己填（免费）」与草稿箱/�
   renderApp()
   // 直达手填界面（不用经过一键概括的选对话/确认步骤）
   const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
-  assert.equal(inputs.length, 1, '直达手填界面，列出 p2（天气查询）')
+  assert.equal(inputs.length, 2, '直达手填界面：p2（插件）+ l1（本地）')
   change(inputs[0], '手填来自工具栏')
   renderApp()
   await click('存进草稿箱（免费）')
@@ -1688,7 +1704,7 @@ test('手填草稿：草稿箱按钮常驻；空箱点开显示两条装货路�
   await click('自己填（免费）——给没写「一句话」的插件手动补')
   renderApp()
   const inputs = findAll((n) => n.t === 'input' && String(n.p.placeholder || '').includes('自己写一句话'))
-  assert.equal(inputs.length, 1, '直达手填列表（p2）')
+  assert.equal(inputs.length, 2, '直达手填列表：p2 + l1')
   change(inputs[0], '空箱也能手填')
   renderApp()
   await click('存进草稿箱（免费）')
