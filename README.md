@@ -346,7 +346,7 @@ dsh plugin --profile web add ./dsh-carpool
 ### 从对话导入草稿
 
 - 入口：一键概括弹窗里的「从已经聊过的对话导入草稿（不花 token）」，或草稿箱底部的「从对话导入」；
-- 选一条聊过的对话 → 读它的历史事件 → 把最后一段像样的 JSON 块重新解析成草稿（按当前已装插件匹配 id）；
+- 选一条聊过的对话 → 读它的历史事件 → 从回复里**从后往前挑第一个能解析的 JSON 块**重新解析成草稿（与概括解析同一套规则；按当前已装插件匹配 id）；
 - **不发消息、不调模型、不花 token**；找不到 JSON 会明说原因，不硬改草稿。
 
 ### 重新扫描与清空
@@ -427,9 +427,17 @@ dsh plugin --profile web add ./dsh-carpool
      entry.enabled
   && (entry.source === 'local' || entry.missing !== true)   // 未安装插件不算
   && entry.line.trim() !== ''                               // 没写一句话不算
-  && (entry.lastNotifiedAt == null                          // 从没提过 → 到点
-      || now - entry.lastNotifiedAt >= entry.cooldownMin * 60000)
+  && (按触发方式二选一，谁先满足走谁：
+      trigger === 'time' → entry.lastNotifiedAt == null     // 从没提过 → 到点
+                         || now - entry.lastNotifiedAt >= entry.cooldownMin * 60000
+      trigger === 'msg'  → entry.msgSinceRemind >= entry.intervalMsgs   // 消息数攒够 → 到点
+                         || (entry.fallbackMin > 0           // 时间兜底：人离开太久强制提醒
+                             && (entry.lastNotifiedAt == null
+                                 || now - entry.lastNotifiedAt >= entry.fallbackMin * 60000))
+  )
 ```
+
+> 两种触发方式是**主从关系**而不是并列计时：选「按消息间隔」时时间就是兜底，同一轮同一个条目**有且只有一条**提醒（谁先满足走谁）；提醒后 `msgSinceRemind` 归零、`lastNotifiedAt` 写「现在」。
 
 要点：
 
@@ -452,7 +460,7 @@ round:  n = min(pickN, maxPerShot)
         chosen = due 按 lastNotifiedAt 升序（null 最前）取前 n   // 最久没提的优先
 random: n = min(pickN, maxPerShot)
         candidates = due.filter(!inCycle)       // 到点且本轮没抽过
-        若 candidates 为空：把整表的 inCycle 清空，candidates = due   // 整轮重置
+        若 candidates 为空：把本对话的 inCycle 全部清空，candidates = due   // 本对话整轮重置
         chosen = shuffle(candidates).slice(0, n)
 
 对每个 chosen：lastNotifiedAt = now；若 mode==='random' 则 inCycle = true
@@ -475,7 +483,8 @@ random: n = min(pickN, maxPerShot)
 
 - 前缀 `【顺风车】`、后缀 `（需要才用，不必回应）` 固定且**不计入 40 字**；40 字只算 `line` 本身，且是**软目标**——超了照常注入，只是存的时候界面会提醒更费 token；
 - 名字在注入时**只压成一行（换行/连续空白变一个空格），不做截断**：名字是模型认「这是哪个本事」的索引，截短了可能索引错；长名字最多多花几个 token，而真正要卡住的是「一句话」的 40 字；表里存的、设置页显示的都是完整名字（本地条目同样如此）；
-- 字数预算：**40 字软目标只卡「一句话」**；头尾固定 8 + 11 字左右不占额度；名字不截断，因此总长会随名字长度略有浮动（每条多几个 token，可接受）；
+- 字数预算：**40 字软目标只卡「一句话」**；头部「【顺风车】」5 字 + 冒号 1 字、尾部「（需要才用，不必回应）」11 字，都不占额度（AI 条目的头「【顺风车·AI记】」9 字 + 冒号，稍长一点）；名字不截断，因此总长会随名字长度略有浮动（每条多几个 token，可接受）；
+- **AI 备忘注入时可能超过 40 字软目标**：它的写入上限是 60 字（比人的 40 宽），超软目标照样注入，只是每条多花一点 token——这是有意给的余量，不是漏网；
 - 不带任何规则说明，不写「请你判断是否使用」之类的长句，单次开销约等于你手动打一句提醒话（每条约 30–50 token）。
 
 ### 每对话独立计时与范围
@@ -565,7 +574,7 @@ DeepSeek 的上下文缓存是**前缀匹配**：两次请求从第 0 个 token 
 1. **人来开启**（设置页第三个标签页「AI记」，默认灰态，AI 自己开不了）；
 2. 开启瞬间，插件做两件事：
    - 条目表自动补一条 **「AI记」入口**（`source: 'ai'`，默认 72 小时提醒一次）；
-   - 注册一个模型可调用的工具 **`ai_note`**（参数：`note` 内容、`hours` 可选冷却）；
+   - 注册一个模型可调用的工具 **`ai_note`**（必填：`note` 内容、`schedule` 触发方式（time=按时间 / interval=按消息间隔）、`duration` 身份（longterm 长期 / once 一次性）；按时间时 `hours` 必填、按消息间隔时 `intervalMsgs` + `fallbackHours` 必填）；
 3. 模型想记的时候调 `ai_note`，内容直接写进条目表（来源 `ai`），之后和普通条目一样走冷却、三模式、按对话指定——到点就递回给模型；
 4. **来源一眼可区分**：AI 来源条目注入时用独立前缀 `【顺风车·AI记】`（和人的 `【顺风车】` 分开渲染、各带各的头）。人扫一眼就知道 AI 最近在想什么；出问题也知道该怪谁。
 
@@ -649,7 +658,7 @@ AI记下的内容会按冷却反复进入上下文——一旦通道被滥用（
 |------|------|------|
 | GET | `/state` | 条目表 + 设置 + 数据目录 |
 | POST | `/settings` | 存全局设置 |
-| POST | `/entry/save` | 改单个条目（开关、一句话、冷却、名字、状态） |
+| POST | `/entry/save` | 改单个条目（开关、一句话、冷却、触发方式、身份；名字仅本地条目可改，插件条目名字只读） |
 | POST | `/entry/create` | 新建本地条目 |
 | POST | `/entry/delete` | 删除条目 |
 | POST | `/entry/duplicate` | 复制一份：把某条复制成新本地卡片（新 id、句子照搬、名字避重） |
