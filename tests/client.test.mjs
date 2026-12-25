@@ -1739,6 +1739,51 @@ test('AI记：条目卡带身份标签——长期（绿）、一次性（橙）
   assert.ok(!t.includes('周末复盘') || t.includes('每周日晚上复盘一次'))
 })
 
+test('AI记：身份可切换——一次性切长期自动重开提醒开关；长期切一次性；radio 状态同步', async () => {
+  cleanupAll()
+  resetServer()
+  server.settings.aiNote = { enabled: true }
+  server.entries = server.entries.concat([
+    { id: 'ai-note-hub', source: 'ai', name: 'AI记', line: '你有AI记：调 ai_note 工具记下想提醒自己的事，顺风车会按时递给你。', enabled: true, cooldownMin: 4320, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: false, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'ai-once', source: 'ai', name: 'AI记', line: '周五下班前把报告发出去', enabled: true, cooldownMin: 1440, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: true, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'ai-done', source: 'ai', name: 'AI记', line: '今天记得浇水', enabled: false, cooldownMin: 1440, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: true, lastNotifiedAt: 1700000000000, inCycle: false, missing: false },
+  ])
+  instances.clear()
+  tree = null
+  renderApp()
+  await settle()
+  await click('AI记（2）')
+  renderApp()
+
+  // 已送达的一次性（ai-done）：切长期 → once=false 且开关自动重开
+  const doneRadios = findAll((n) => n.t === 'input' && n.p.type === 'radio' && n.p.name === 'once-ai-done')
+  assert.equal(doneRadios.length, 2)
+  assert.equal(doneRadios[1].p.checked, true, '当前身份是「一次性」')
+  await doneRadios[0].p.onChange({ target: { checked: true } })
+  await settle()
+  const done = server.entries.find((e) => e.id === 'ai-done')
+  assert.equal(done.once, false, '已切成长期')
+  assert.equal(done.enabled, true, '已送达的开关被自动重开（意图是要继续提醒）')
+  const saveCall = server.calls.find((c) => c.url === '/dsh-carpool/entry/save' && c.body.once === false && c.body.enabled === true)
+  assert.ok(saveCall, '一次 patch 同时改 once + enabled')
+
+  // 未送达的一次性（ai-once）切长期：开关本来开着，不动 enabled
+  const onceRadios = findAll((n) => n.t === 'input' && n.p.type === 'radio' && n.p.name === 'once-ai-once')
+  assert.equal(onceRadios[1].p.checked, true)
+  await onceRadios[0].p.onChange({ target: { checked: true } })
+  await settle()
+  const onceEntry = server.entries.find((e) => e.id === 'ai-once')
+  assert.equal(onceEntry.once, false)
+  assert.equal(onceEntry.enabled, true, '开关不受影响')
+
+  // 再切回一次性
+  const longRadios = findAll((n) => n.t === 'input' && n.p.type === 'radio' && n.p.name === 'once-ai-once')
+  await longRadios[1].p.onChange({ target: { checked: true } })
+  await settle()
+  assert.equal(server.entries.find((e) => e.id === 'ai-once').once, true, '切回一次性')
+})
+
+
 test('手填草稿：设置页工具栏「自己填（免费）」与草稿箱/一键概括并列，点击直达手填界面', async () => {
   fresh()
   await settle()
