@@ -78,6 +78,8 @@ globalThis.fetch = async (url, opts = {}) => {
     if (body.intervalMsgs !== undefined) e.intervalMsgs = Math.min(999, Math.max(1, Math.trunc(Number(body.intervalMsgs))))
     if (body.fallbackMin !== undefined) e.fallbackMin = Math.min(43200, Math.max(0, Math.trunc(Number(body.fallbackMin))))
     if (body.once !== undefined) e.once = !!body.once
+    if (body.command !== undefined && e.source === 'local') e.command = String(body.command).replace(/\s+/g, ' ').trim()
+    if (body.path !== undefined && e.source === 'local') e.path = String(body.path).trim()
     return reply({ ok: true, entries: server.entries, entry: e })
   }
   if (u === '/dsh-carpool/entry/create') {
@@ -1714,4 +1716,51 @@ test('手填草稿：草稿箱按钮常驻；空箱点开显示两条装货路�
   await click('加入顺风车')
   await settle()
   assert.equal(server.entries.find((e) => e.id === 'p2').line, '空箱也能手填')
+})
+
+test('本地条目：AI 概括补充（命令行/路径）持久保存；概括配置页自动带出', async () => {
+  fresh()
+  await settle()
+  // 本地页：l1 行有「AI 概括补充」按钮，点开两个输入框
+  await click('本地（1）')
+  renderApp()
+  const extraBtn = button('AI 概括补充 ▾')
+  assert.ok(extraBtn, '本地条目应有「AI 概括补充」按钮')
+  await clickNode(extraBtn)
+  renderApp()
+  const inputs = findAll((n) => n.t === 'input' && (
+    String(n.p.placeholder || '').includes('命令行') || String(n.p.placeholder || '').includes('磁盘路径')
+  ))
+  assert.equal(inputs.length, 2, '展开后两个输入框')
+  const cmdInput = inputs.find((n) => String(n.p.placeholder).includes('命令行'))
+  const locInput = inputs.find((n) => String(n.p.placeholder).includes('磁盘路径'))
+  change(cmdInput, 'rvc infer --help')
+  change(locInput, 'D:/tools/rvc')
+  renderApp()
+  // 重渲染后取新节点再失焦（旧节点的闭包里 state 还是旧值）
+  const inputs2 = findAll((n) => n.t === 'input' && (
+    String(n.p.placeholder || '').includes('命令行') || String(n.p.placeholder || '').includes('磁盘路径')
+  ))
+  await inputs2.find((n) => String(n.p.placeholder).includes('命令行')).p.onBlur({ target: inputs2[0] })
+  await inputs2.find((n) => String(n.p.placeholder).includes('磁盘路径')).p.onBlur({ target: inputs2[1] })
+  await settle()
+  // 各自失焦保存
+  const saves = server.calls.filter((c) => c.url === '/dsh-carpool/entry/save' && (c.body.command !== undefined || c.body.path !== undefined))
+  assert.ok(saves.some((c) => c.body.command === 'rvc infer --help'), '命令行落库')
+  assert.ok(saves.some((c) => c.body.path === 'D:/tools/rvc'), '路径落库')
+  assert.equal(server.entries.find((e) => e.id === 'l1').command, 'rvc infer --help')
+
+  // 概括配置页：本地条目选 AI 概括时自动带出已存的值
+  await click('来自插件（2）')
+  renderApp()
+  await click('一键概括')
+  await settle()
+  const cfgInputs = findAll((n) => n.t === 'input' && (
+    String(n.p.placeholder || '').includes('命令行') || String(n.p.placeholder || '').includes('磁盘路径')
+  ))
+  assert.equal(cfgInputs.length, 2, 'l1 默认 AI 概括 → 展开补充区')
+  const cfgCmd = cfgInputs.find((n) => String(n.p.placeholder).includes('命令行'))
+  const cfgLoc = cfgInputs.find((n) => String(n.p.placeholder).includes('磁盘路径'))
+  assert.equal(cfgCmd.p.value, 'rvc infer --help', '带出落盘的命令行')
+  assert.equal(cfgLoc.p.value, 'D:/tools/rvc', '带出落盘的路径')
 })
