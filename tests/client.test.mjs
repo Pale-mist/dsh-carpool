@@ -1714,6 +1714,31 @@ test('手填草稿：配置页切「自己填」→ 下一步直达手填；本�
   assert.equal(l1.enabled, true)
 })
 
+test('AI记：条目卡带身份标签——长期（绿）、一次性（橙）、已送达（灰）一眼可辨', async () => {
+  // 数据要在初始渲染前备好（/state 只在 mount 时拉一次）
+  cleanupAll()
+  resetServer()
+  server.settings.aiNote = { enabled: true }
+  server.entries = server.entries.concat([
+    { id: 'ai-note-hub', source: 'ai', name: 'AI记', line: '你有AI记：调 ai_note 工具记下想提醒自己的事，顺风车会按时递给你。', enabled: true, cooldownMin: 4320, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: false, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'ai-long', source: 'ai', name: 'AI记', line: '每周日晚上复盘一次', enabled: true, cooldownMin: 4320, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: false, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'ai-once', source: 'ai', name: 'AI记', line: '周五下班前把报告发出去', enabled: true, cooldownMin: 1440, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: true, lastNotifiedAt: null, inCycle: false, missing: false },
+    { id: 'ai-done', source: 'ai', name: 'AI记', line: '今天记得浇水', enabled: false, cooldownMin: 1440, trigger: 'time', intervalMsgs: 5, fallbackMin: 4320, once: true, lastNotifiedAt: 1700000000000, inCycle: false, missing: false },
+  ])
+  instances.clear()
+  tree = null
+  renderApp()
+  await settle()
+  await click('AI记（3）')
+  renderApp()
+  const t = treeText()
+  assert.ok(t.includes('入口'), 'AI记入口条目带「入口」徽标')
+  assert.ok(t.includes('长期'), '长期备忘有「长期」徽标')
+  assert.ok(t.includes('一次性'), '未送达一次性有「一次性」徽标')
+  assert.ok(t.includes('一次性 · 已送达'), '已送达一次性有「已送达」徽标')
+  assert.ok(!t.includes('周末复盘') || t.includes('每周日晚上复盘一次'))
+})
+
 test('手填草稿：设置页工具栏「自己填（免费）」与草稿箱/一键概括并列，点击直达手填界面', async () => {
   fresh()
   await settle()
