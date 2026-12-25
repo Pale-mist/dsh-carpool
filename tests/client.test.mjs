@@ -958,14 +958,15 @@ const draftPickBox = (id) =>
 const summarizeStartCalls = () => server.calls.filter((c) => c.url === '/dsh-carpool/summarize/start')
 const summarizeApplyCalls = () => server.calls.filter((c) => c.url === '/dsh-carpool/summarize/apply')
 
-test('一键概括：配置页——每条可选 AI/自己填、快捷全选、搜对话、新建进确认', async () => {
+test('一键概括：配置页——每条可选 AI/自己填、快捷全选、旧对话列表默认收起点开才出现', async () => {
   fresh()
   await settle()
   assert.ok(button('一键概括'), '来自插件页应有「一键概括」按钮')
-  // 本地页：按钮不在
+  // 本地页也有入口（本地本事也能 AI 概括）
   await click('本地（1）')
   renderApp()
-  assert.equal(button('一键概括'), undefined)
+  assert.ok(button('一键概括'), '本地页也应有「一键概括」入口')
+  assert.ok(button('自己填（免费）'), '本地页也有「自己填」入口')
   await click('来自插件（2）')
   renderApp()
   await click('一键概括')
@@ -973,18 +974,28 @@ test('一键概括：配置页——每条可选 AI/自己填、快捷全选、�
   assert.equal(summarizeStartCalls().length, 0, '刚打开弹窗不该发 start')
   assert.equal(findAll((n) => n.p && n.p.role === 'dialog').length, 1)
   let t = treeText()
+  // 弹窗内的文本用 dialog 节点断言（treeText 含主界面「按对话指定」卡片里的对话标题，会误伤）
+  const dlgText = () => textOf(findAll((n) => n.p && n.p.role === 'dialog')[0])
   assert.ok(t.includes('一键概括 · 配置谁来写'))
   assert.ok(t.includes('AI 概括') && t.includes('自己填'), '每条有模式 radio')
   assert.ok(t.includes('将 AI 概括 2 条'), 'p2（空插件）+ l1（空本地）默认都是 AI → 2 条')
   assert.ok(t.includes('＋ 新建一条对话来概括'))
-  assert.ok(t.includes('OC 人物关系网 · 调试'))
-  assert.ok(t.includes('面试复盘'))
-  // 搜索能筛
+  assert.ok(!dlgText().includes('OC 人物关系网 · 调试'), '旧对话列表默认收起，不糊在配置页上')
+  assert.ok(t.includes('选一条旧对话来概括 ▾'), '展开入口要在明面上')
+
+  // 点开列表 → 能搜能选
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
+  assert.ok(dlgText().includes('OC 人物关系网 · 调试'))
+  assert.ok(dlgText().includes('面试复盘'))
   change(findAll((n) => n.t === 'input' && n.p.placeholder === '搜对话标题…')[0], '复盘')
   renderApp()
-  t = textOf(findAll((n) => n.p && n.p.role === 'dialog')[0])
-  assert.ok(t.includes('面试复盘'))
-  assert.ok(!t.includes('OC 人物关系网 · 调试'))
+  assert.ok(dlgText().includes('面试复盘'))
+  assert.ok(!dlgText().includes('OC 人物关系网 · 调试'))
+  await click('收起对话列表 ▴')
+  renderApp()
+  assert.ok(!dlgText().includes('面试复盘'), '收起后列表从弹窗里消失')
+
   // 全部自己填 → AI 部分整体退场，出现免费下一步
   await click('全部自己填')
   renderApp()
@@ -1017,7 +1028,9 @@ test('一键概括：选对话 → 确认才发 start → 等回复 → 草稿�
   await click('一键概括')
   await settle()
 
-  // 选「面试复盘」→ 进确认步（还没发）
+  // 展开旧对话列表 → 选「面试复盘」→ 进确认步（还没发）
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
   const row = findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0]
   assert.ok(row)
   await clickNode(row)
@@ -1121,6 +1134,8 @@ test('一键概括：草稿超 40 字标橙提醒但仍可加入（软提醒）�
   await settle()
   await click('一键概括')
   await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
   await click('确认发送（会消耗 token）')
@@ -1153,6 +1168,8 @@ test('一键概括：草稿空着才拦住不让加入（唯一的硬规则）',
   await settle()
   await click('一键概括')
   await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
   await click('确认发送（会消耗 token）')
@@ -1176,6 +1193,8 @@ test('一键概括：回复没格式 → 显示错误和它回了什么，表不
   fresh()
   await settle()
   await click('一键概括')
+  await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
   await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
@@ -1209,6 +1228,8 @@ test('一键概括：发不出去时降级成可复制指令，并明说原因',
   server.summarize.instruction = '只读任务：请给 p2 写一句话，只回一个 json 代码块。'
   await click('一键概括')
   await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
   await click('确认发送（会消耗 token）')
@@ -1227,6 +1248,8 @@ test('一键概括：等回复时点「不看了」→ 发 discard 并关窗', a
   await settle()
   await click('一键概括')
   await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+  await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
   await click('确认发送（会消耗 token）')
@@ -1241,6 +1264,8 @@ test('一键概括：等回复时自动轮询，不用手点「刷新一下」�
   fresh()
   await settle()
   await click('一键概括')
+  await settle()
+  await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
   await settle()
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes('面试复盘'))[0])
   renderApp()
@@ -1274,6 +1299,10 @@ test('一键概括：等回复时自动轮询，不用手点「刷新一下」�
 async function openSummarizeAndFinish({ sessionMatch = '面试复盘', drafts } = {}) {
   await click('一键概括')
   await settle()
+  if (sessionMatch) {
+    await click('选一条旧对话来概括 ▾（填完概括要求就点这个）')
+    await settle()
+  }
   await clickNode(findAll((n) => n.t === 'button' && textOf(n).includes(sessionMatch))[0])
   renderApp()
   await click('确认发送（会消耗 token）')
