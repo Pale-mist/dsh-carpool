@@ -690,6 +690,9 @@ No. Temporarily: flip an entry's reminder switch, or disable AI Notes entirely. 
 **Q: How do message-interval and time cooldown relate? Will it remind twice?**
 With "message-interval", time becomes a fallback: normally it reminds every N messages; if the user leaves too long and the count never builds up, a forced reminder fires past the fallback window. The same entry gets exactly one reminder per round (whichever comes first; the counter resets after delivery) — never twice.
 
+**Q: What exactly counts as a "message" for message-interval?**
+Only **real user messages** — model replies, tool calls and intermediate steps don't count; each conversation tallies **independently** (messages in one conversation never count toward another); counters are persisted to disk and **survive restarts**. N=1 means it reminds on every message you send.
+
 **Q: How short can a cooldown be?**
 Down to 1 minute, up to 30 days. The input has minute/hour/day unit switching, stored internally in minutes. Perfect for "30 minutes into a heavy chat, it should already remind".
 
