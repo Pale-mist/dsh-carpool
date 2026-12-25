@@ -1432,7 +1432,7 @@ test('AI记：一键清空备忘（入口保留）；注入文本 AI 条目带�
 
 // ---------- 手填草稿（免费通道） ----------
 
-test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；空句子/已写入/未知 id 拒收', withTempEnv(async (dir) => {
+test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；已有句子的写成覆盖草稿；空句子/未知 id 拒收', withTempEnv(async (dir) => {
   const store = createStore(dir)
   store.saveEntries([
     entry({ id: 'p1', name: '插件一', line: '' }),
@@ -1449,7 +1449,7 @@ test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；�
   let r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [] } })
   assert.equal(r.json.ok, false)
 
-  // 正常生成 + 已写入的拒 + 未知 id 跳过 + 空句子跳过
+  // 正常生成 + 已写入的写成覆盖草稿（oldLine 带原句）+ 未知 id 跳过 + 空句子跳过
   r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [
     { id: 'p1', line: '自己写的一句话' },
     { id: 'p2', line: '想覆盖已写的' },
@@ -1458,16 +1458,21 @@ test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；�
   ] } })
   assert.equal(r.json.ok, true)
   assert.equal(r.json.draft.source, 'manual')
-  assert.equal(r.json.draft.drafts.length, 1)
-  assert.equal(r.json.draft.drafts[0].line, '自己写的一句话')
-  assert.equal(r.json.draft.drafts[0].name, '插件一')
-  assert.equal(store.loadDrafts().drafts[0].line, '自己写的一句话')
+  assert.equal(r.json.draft.drafts.length, 2, 'p1（空）+ p2（覆盖）')
+  const dP1 = r.json.draft.drafts.find((d) => d.id === 'p1')
+  const dP2 = r.json.draft.drafts.find((d) => d.id === 'p2')
+  assert.equal(dP1.line, '自己写的一句话')
+  assert.equal(dP1.oldLine, '')
+  assert.equal(dP2.line, '想覆盖已写的')
+  assert.equal(dP2.oldLine, '已有句子', '覆盖草稿带上原句')
+  assert.ok(dP2.note.includes('覆盖'))
+  assert.equal(store.loadDrafts().drafts.length, 2)
 
   // 再生成一次 → 替换旧草稿（一次只留一份）
   r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [{ id: 'p1', line: '第二次手填' }] } })
   assert.equal(r.json.draft.drafts[0].line, '第二次手填')
 
-  // jobId 匹配手动草稿 id → apply 正常写表并扣减草稿箱
+  // jobId 匹配手动草稿 id → apply（rewriteAll=false）正常写 p1；p2 的覆盖草稿要 rewriteAll 才动
   const jobId = r.json.draft.id
   r = await callRoute(routes, '/dsh-carpool/summarize/apply', { body: { jobId, drafts: [{ id: 'p1', line: '第二次手填' }] } })
   assert.equal(r.json.ok, true)
@@ -1475,6 +1480,14 @@ test('手填草稿：/drafts/manual 生成→替换→apply 走 jobId 匹配；�
   assert.equal(saved.line, '第二次手填')
   assert.equal(saved.enabled, true)
   assert.equal(store.loadDrafts(), null, '草稿箱扣空清空')
+
+  // 覆盖链路：p2 手填覆盖草稿 + rewriteAll → 原句被替换
+  r = await callRoute(routes, '/dsh-carpool/drafts/manual', { body: { items: [{ id: 'p2', line: '覆盖后的新句子' }] } })
+  const jobId2 = r.json.draft.id
+  r = await callRoute(routes, '/dsh-carpool/summarize/apply', { body: { jobId: jobId2, drafts: [{ id: 'p2', line: '覆盖后的新句子' }], rewriteAll: true } })
+  assert.equal(r.json.ok, true)
+  assert.equal(r.json.applied.length, 1, 'rewriteAll 下覆盖草稿生效')
+  assert.equal(store.load().entries.find((e) => e.id === 'p2').line, '覆盖后的新句子')
 }))
 
 test('一键概括：ids/style/localExtras 透传进提示词；混合模式把草稿箱里的手填草稿并进同一份', withTempEnv(async (dir) => {
