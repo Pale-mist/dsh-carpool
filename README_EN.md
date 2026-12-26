@@ -26,6 +26,7 @@
 
 - [UI Preview](#ui-preview)
 - [How It Differs From a Reminder Bot](#how-it-differs-from-a-reminder-bot)
+- [How It Differs From Prompt-Stuffing](#how-it-differs-from-prompt-stuffing)
 - [It Solves "Forgot It Exists", Not "How To Use It"](#it-solves-forgot-it-exists-not-how-to-use-it)
 - [The Problem It Solves](#the-problem-it-solves)
 - [What It Does and Doesn't Do](#what-it-does-and-doesnt-do)
@@ -81,6 +82,21 @@ Zero-Awareness Capability Heartbeat Injection is **not a reminder bot**. Reminde
 | Cooldowns & scope | One global setting | Per-conversation independent cooldowns; can restrict which capabilities get reminded per conversation |
 
 In one sentence: **a reminder bot is an alarm clock nagging you from the side; dsh-carpool lets the AI remember its tools when it should and stay silent when it shouldn't.**
+
+---
+
+## How It Differs From Prompt-Stuffing
+
+Another common approach: writing capability descriptions into the global system prompt (or the start of every turn's context), shared by all tasks. The difference from dsh-carpool isn't "whether it can remind" — it's **how the context is managed**:
+
+| Dimension | Stuffing the global prompt | dsh-carpool |
+|------|------------------|----------------------------|
+| Injection timing | In every turn, hard-wired into the flow | Checked only at the moment a real human speaks; silent when no one talks and during tool-call steps |
+| Injection frequency | Force-injected every turn, tokens burning | Cooldown 1 minute–30 days / every N messages, adjustable; not due → not a single token |
+| Context isolation | All tasks share one lump of rules; with multiple tasks in parallel, prompts bleed into each other | **Per-conversation timing and scope**: A's reminders never leak into B's context; per-conversation checklists or full mute are available too |
+| Content shape | A wall of rules turning "you may use this" into "you must use this" | A ~40-char note ending with "use only if needed, no reply required" |
+
+In one sentence: a global prompt is a **bulletin board shared by every task**; dsh-carpool is a **note delivered per conversation** — cleaner context, fewer tokens, no cross-talk between tasks.
 
 ---
 
@@ -758,7 +774,7 @@ dsh-carpool/
 Context windows are finite — tool descriptions get squeezed out by later turns and wiped by compaction. If the model never proactively invoked it, it genuinely "doesn't know it exists". This is the blind spot dsh-carpool fills: it solves "forgot it exists", not "how to use it".
 
 **Q: Why not just stuff the tool list into every turn?**
-You could — but it costs tokens every turn and turns "you may use this" into a "you must use this" wall of instructions, which is off-mission for a reminder. dsh-carpool picks the least-recently-reminded entries per cooldown and delivers only one or two short lines.
+You could — but it costs tokens every turn and turns "you may use this" into a "you must use this" wall of instructions, which is off-mission for a reminder. Worse, it destroys isolation: with a global prompt, all tasks share one lump of rules and prompts bleed between parallel tasks; dsh-carpool keeps timing and scope per conversation, so A's reminders never leak into B's context. It picks the least-recently-reminded entries per cooldown and delivers only one or two short lines.
 
 **Q: How does it remind? Does it interrupt the conversation?**
 It doesn't. The `agent/pre-step` hook appends a fixed-template note (`【顺风车】Name: one-liner`) to the end of your current message; the model sees "oh, I still have this" and decides. The system prompt is untouched and DeepSeek's prefix cache still hits.
