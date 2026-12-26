@@ -1,6 +1,6 @@
 {
   "name": "dsh-carpool",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "顺风车 dsh-carpool：面向 DeepSeek Harness 的「零感知能力心跳注入」——不是提醒器，而是让 AI 在该想起来时想起来、该闭嘴时闭嘴的搭车机制。支持分钟级冷却、消息间隔触发（时间兜底）、AI记（长期/一次性）。",
   "license": "MIT",
   "type": "module",
