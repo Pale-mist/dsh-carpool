@@ -1434,6 +1434,32 @@ test('从对话导入失败：留在对话列表并显示原因，不硬改草�
   assert.equal(findAll((n) => n.p && n.p.role === 'dialog').length, 1)
 })
 
+test('草稿箱里点「从对话导入」：要能打开选对话列表；返回草稿箱草稿还在（回归：以前点了没反应）', async () => {
+  fresh()
+  await settle()
+  await openSummarizeAndFinish()
+  await click('关闭')
+  await settle()
+  await click('草稿箱')
+  await settle()
+  let dlg = findAll((n) => n.p && n.p.role === 'dialog')[0]
+  assert.ok(textOf(dlg).includes('一键概括 · 草稿'), '应进入草稿箱视图')
+
+  await click('从对话导入')
+  renderApp()
+  dlg = findAll((n) => n.p && n.p.role === 'dialog')[0]
+  let t = textOf(dlg)
+  assert.ok(t.includes('从对话导入草稿 · 选一条对话'), '草稿箱里的「从对话导入」要能打开选对话列表')
+  assert.ok(t.includes('不会发新消息、不会花 token'), '应显示导入说明文案')
+
+  await click('← 返回草稿箱')
+  renderApp()
+  dlg = findAll((n) => n.p && n.p.role === 'dialog')[0]
+  t = textOf(dlg)
+  assert.ok(t.includes('一键概括 · 草稿'), '返回后应回到草稿箱视图')
+  assert.ok(t.includes('天气查询'), '草稿内容还在')
+})
+
 test('按对话指定：默认全部；改成只挑指定条目并勾选保存；恢复默认并重新计时', async () => {
   fresh()
   await settle()
