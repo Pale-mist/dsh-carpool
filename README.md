@@ -185,7 +185,7 @@
 
 ## 安装
 
-**要求**：DeepSeek Harness **`0.2.2-rc.3` 及 `0.3.0-rc.5` 均实测可用**（`agent/pre-step` 钩子签名与 `tools.register` 校验两版一致）；Node.js `>= 22`。
+**要求**：DeepSeek Harness **`0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1` 三版均实测可用**（隔离沙盒验证，详见下方「兼容性」）；Node.js `>= 22`。
 
 ### 方式一：npm 安装（推荐，一条命令，免构建审批）
 
@@ -707,7 +707,7 @@ AI记下的内容会按冷却反复进入上下文——一旦通道被滥用（
 
 | 项 | 要求 |
 |----|------|
-| DeepSeek Harness | **`0.2.2-rc.3` 与 `0.3.0-rc.5` 均已实测跑通**（隔离沙盒装 rc.5 验证：`agent/pre-step` 钩子签名、`tools.register` 校验、Web API、数据落盘全部一致）；rc.5 起 `sessionController.prompt()` 的 `AbortSignal` 为必填——本插件一直显式传入。`engines.dsh` 已写进 `package.json` |
+| DeepSeek Harness | **`0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1` 三版均实测跑通**。rc.3 与 rc.5 在桌面沙盒完整验证（`agent/pre-step` 钩子签名、`tools.register` 校验、Web API、数据落盘一致）；**0.4.0-rc.1** 在 CLI Web 沙盒实测：插件 bundle 加载、设置页全部接口（state/扫描/建条目/会话列表/范围保存）、数据落盘正常（`pre-step` 文档语义未变，真实对话注入未逐条验证）。注意 DSH 0.4.0-rc.1 起要求 Node.js 24+（桌面版自带内嵌 Node，不受影响）。rc.5 起 `sessionController.prompt()` 的 `AbortSignal` 为必填——本插件一直显式传入。**任何版本遇到兼容问题请提 [Issue](https://github.com/Pale-mist/dsh-carpool/issues)**。`engines.dsh` 已写进 `package.json` |
 | DSH 版本升级 | 无需迁移：插件数据（`~/.dsh/plugins-data/dsh-carpool/`）与版本无关，新旧版 DSH 可直接互换使用 |
 | Node.js | `>= 22`（ESM、`node:test`、`Array.prototype.at` 等） |
 | 运行依赖 | 无第三方 npm 依赖；运行时只用了 DSH 提供的 `ctx` 服务与可选的 `@deepseek-ai/dsh-llm` 的 `createUserMessage`（拿不到时自动降级为同结构的冻结消息对象） |
@@ -843,7 +843,7 @@ AI记 标签页里每条备忘有「身份 ● 长期 ○ 一次性」radio，�
 | 清空插件条目 | 只清顺风车表，不卸载插件；重扫/重启会重新列出（默认不加入） |
 | 范围里引用已删除的条目 | 清空/删除时会同步从 `scopes`/`states` 中剔除对应 id，不会留悬空引用 |
 | 草稿箱只存一份 | 同一时间只保留一份草稿记录（新的概括/导入会替换旧的草稿箱内容）；草稿弹窗顶部有黄框提示「一次只留一份」 |
-| DSH 版本 | **0.2.2-rc.3 与 0.3.0-rc.5 均实测跑通**（rc.5 在隔离沙盒验证）；0.3.0-rc.5 起 `prompt()` 必填 `AbortSignal`（本插件已带）；依赖的 `agent/pre-step`、`webServer` 路由、`sessionController` 接口若在未来版本变更，需要同步适配 |
+| DSH 版本 | **0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1 均实测跑通**（rc.5 桌面沙盒、0.4.0-rc.1 CLI Web 沙盒验证）；0.3.0-rc.5 起 `prompt()` 必填 `AbortSignal`（本插件已带）；依赖的 `agent/pre-step`、`webServer` 路由、`sessionController` 接口若在未来版本变更，需要同步适配——发现不兼容请提 [Issue](https://github.com/Pale-mist/dsh-carpool/issues) |
 | 不做的事 | 不是插件市场也不是通用记忆库；不做跨对话共享的「已读回执」；不提供给模型主动增删、修改既有条目的工具（唯一例外是「AI记」开启后的 `ai_note`：只能新增备忘，且写入校验比人严） |
 
 ---

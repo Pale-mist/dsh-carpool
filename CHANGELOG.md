@@ -2,6 +2,12 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的简单写法；版本号后续按语义化版本发布。
 
+## [未发布]
+
+### 兼容性
+
+- **新增 DSH 0.4.0-rc.1 兼容实测**（CLI Web 沙盒）：插件 bundle 加载、设置页全部接口（state / 扫描 / 建条目 / 会话列表 / 范围保存）、数据落盘均正常；文档层面 `agent/pre-step` 语义未变。三文档（中英 README / 白话版）兼容性行同步更新为三版本实测，遇兼容问题引导提 GitHub Issue。
+
 ## [0.3.1] - 2026-12-26
 
 ### 修复

@@ -180,7 +180,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 
 ## Installation
 
-**Requirements**: DeepSeek Harness — **tested working on both `0.2.2-rc.3` and `0.3.0-rc.5`** (identical `agent/pre-step` hook signature and `tools.register` validation across both); Node.js `>= 22`.
+**Requirements**: DeepSeek Harness — **tested working on `0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1`** (isolated sandboxes, see Compatibility below); Node.js `>= 22`.
 
 ### Option 1: npm (recommended — one command, no build approval)
 
@@ -699,7 +699,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 
 | Item | Requirement |
 |----|------|
-| DeepSeek Harness | **tested working on both `0.2.2-rc.3` and `0.3.0-rc.5`** (rc.5 verified in an isolated sandbox: `agent/pre-step` hook signature, `tools.register` validation, Web API, and data persistence all identical); since rc.5, `sessionController.prompt()` requires an `AbortSignal` — this plugin has always passed one explicitly. `engines.dsh` is declared in `package.json` |
+| DeepSeek Harness | **tested working on `0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1`**. rc.3 and rc.5 fully verified in desktop sandboxes (identical `agent/pre-step` hook signature, `tools.register` validation, Web API, and data persistence); **0.4.0-rc.1** verified in a CLI Web sandbox: plugin bundle loading, all settings-page endpoints (state/rescan/entry-create/sessions/scope), and data persistence all work (`pre-step` docs semantics unchanged; real-conversation injection not individually verified). Note: DSH 0.4.0-rc.1 requires Node.js 24+ (the desktop build bundles its own Node — unaffected). Since rc.5, `sessionController.prompt()` requires an `AbortSignal` — this plugin has always passed one explicitly. **Hit a compatibility issue on any version? Please open an [Issue](https://github.com/Pale-mist/dsh-carpool/issues)**. `engines.dsh` is declared in `package.json` |
 | DSH version upgrades | No migration needed: plugin data (`~/.dsh/plugins-data/dsh-carpool/`) is version-independent — old and new DSH versions can be swapped freely |
 | Node.js | `>= 22` (ESM, `node:test`, `Array.prototype.at`, etc.) |
 | Runtime dependencies | None; runtime only uses DSH-provided `ctx` services and the optional `createUserMessage` from `@deepseek-ai/dsh-llm` (falls back to an identically-structured frozen message object when unavailable) |
@@ -835,7 +835,7 @@ No dependency. dsh-carpool **by default** provides no tools and proxies no calls
 | Clearing plugin entries | Only clears the carpool table, never uninstalls plugins; rescan/reboot lists them again (default not-joined) |
 | Deleted entries referenced in scopes | Clear/delete also removes their ids from `scopes`/`states` — no dangling references |
 | One draft box | Only one draft record at a time (new summarize/import replaces it); a yellow banner in the dialog says so |
-| DSH versions | **tested working on both 0.2.2-rc.3 and 0.3.0-rc.5** (rc.5 verified in an isolated sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed |
+| DSH versions | **tested working on 0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1** (rc.5 in a desktop sandbox, 0.4.0-rc.1 in a CLI Web sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed — found an incompatibility? [Open an Issue](https://github.com/Pale-mist/dsh-carpool/issues) |
 | Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model edit or remove existing entries itself (the one exception is `ai_note` after a human enables AI Notes: it can only add memos, under stricter validation) |
 
 ---
