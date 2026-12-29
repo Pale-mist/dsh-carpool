@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { apply, pickLocalized } from '../lib/host.js'
+import { TAIL } from '../lib/core.js'
 import { createStore } from '../lib/store.js'
 
 const HOUR = 3_600_000
@@ -269,7 +270,7 @@ test('接口：读状态 / 存设置 / 改条目（40 字不让存、插件名�
   assert.equal(r.json.ok, true)
   assert.deepEqual(r.json.entries.map((e) => e.id).sort(), ['dsh-other', 'dsh-speak-up'])
   assert.equal(r.json.entries.find((e) => e.id === 'dsh-speak-up').name, '主动搭话')
-  assert.deepEqual(r.json.settings, { mode: 'round', pickN: 1, maxPerShot: 5, aiNote: { enabled: false } })
+  assert.deepEqual(r.json.settings, { mode: 'round', pickN: 1, maxPerShot: 5, suffix: TAIL, aiNote: { enabled: false } })
 
   // 存设置
   r = await callRoute(routes, '/dsh-carpool/settings', { body: { settings: { mode: 'random', pickN: 3, maxPerShot: 5 } } })

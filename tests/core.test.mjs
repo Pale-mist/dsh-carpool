@@ -53,10 +53,10 @@ test('一句话计数：只算正文；40 字只是软提醒（超了仍可存�
   assert.ok(HEAD.length + LINE_MAX + TAIL.length <= 60)
 })
 
-test('设置归一化：mode/pickN/maxPerShot；条数不再封顶 5（14 个插件想一次提 7 个也行）', () => {
-  assert.deepEqual(normalizeSettings(undefined), { mode: 'round', pickN: 1, maxPerShot: 5, aiNote: { enabled: false } })
+test('设置归一化：mode/pickN/maxPerShot/suffix；条数不再封顶 5（14 个插件想一次提 7 个也行）', () => {
+  assert.deepEqual(normalizeSettings(undefined), { mode: 'round', pickN: 1, maxPerShot: 5, suffix: TAIL, aiNote: { enabled: false } })
   // 9 不再被压成 5；0 拉回 1
-  assert.deepEqual(normalizeSettings({ mode: 'random', pickN: 9, maxPerShot: 0 }), { mode: 'random', pickN: 9, maxPerShot: 1, aiNote: { enabled: false } })
+  assert.deepEqual(normalizeSettings({ mode: 'random', pickN: 9, maxPerShot: 0 }), { mode: 'random', pickN: 9, maxPerShot: 1, suffix: TAIL, aiNote: { enabled: false } })
   // AI记默认关，开了就记下来
   assert.equal(normalizeSettings({ aiNote: { enabled: true } }).aiNote.enabled, true)
   assert.equal(normalizeSettings({ mode: '乱写' }).mode, 'round')
@@ -65,6 +65,28 @@ test('设置归一化：mode/pickN/maxPerShot；条数不再封顶 5（14 个插
   assert.equal(normalizeSettings({ pickN: 7, maxPerShot: 7 }).pickN, 7)
   assert.equal(normalizeSettings({ pickN: 7, maxPerShot: 7 }).maxPerShot, 7)
   assert.equal(normalizeSettings({ pickN: 5000 }).pickN, 999, '只留防呆上限')
+})
+
+test('提醒尾缀：默认原文案；自定义生效；压成一行；清空 = 不注入尾缀行', () => {
+  // 默认：不传 suffix 用原文案（老模板一模一样）
+  assert.equal(renderInjection(['本地装了 RVC，想改音色时能用']), `${HEAD}本地装了 RVC，想改音色时能用\n${TAIL}`)
+  // 自定义尾缀生效
+  assert.equal(
+    renderInjection([{ name: '截图工具', line: '把截图里的字抠出来' }], '（本次任务必须使用此能力）'),
+    `${HEAD}截图工具：把截图里的字抠出来\n（本次任务必须使用此能力）`,
+  )
+  // 尾缀里带换行 → 压成一行
+  assert.ok(renderInjection(['x'], '（多行\n尾缀）').endsWith('\n（多行 尾缀）'))
+  // 清空 = 正文到哪算哪，没有尾缀行
+  assert.equal(renderInjection(['只有正文'], ''), `${HEAD}只有正文`)
+  assert.ok(!renderInjection(['只有正文'], '').includes('不必回应'))
+  // 非 string 尾缀 → 回默认
+  assert.equal(renderInjection(['x'], 123).endsWith(TAIL), true)
+  // 多条共用一个尾缀（只在最后出现一次）
+  const multi = renderInjection(['一', '二'], '（必须调用）')
+  assert.equal(multi.split('（必须调用）').length - 1, 1)
+  // 空内容渲染不受尾缀影响
+  assert.equal(renderInjection(['', ''], '（必须调用）'), '')
 })
 
 test('到点判断：开关 / 空 line / 未安装 / 冷却边界 / null 即到点', () => {
@@ -281,10 +303,10 @@ test('存储：写入后能读回、时间戳不丢、坏了不崩', () => {
   const dir = mkdtempSync(join(tmpdir(), 'carpool-store-'))
   try {
     const store = createStore(dir)
-    assert.deepEqual(store.load(), { entries: [], settings: { mode: 'round', pickN: 1, maxPerShot: 5, aiNote: { enabled: false } } })
+    assert.deepEqual(store.load(), { entries: [], settings: { mode: 'round', pickN: 1, maxPerShot: 5, suffix: TAIL, aiNote: { enabled: false } } })
 
     const entries = [entry({ id: 'p1', line: '一句话', lastNotifiedAt: T0 - 12 * HOUR_MS, inCycle: true })]
-    const settings = { mode: 'round', pickN: 3, maxPerShot: 5, aiNote: { enabled: true } }
+    const settings = { mode: 'round', pickN: 3, maxPerShot: 5, suffix: TAIL, aiNote: { enabled: true } }
     store.saveEntries(entries)
     store.saveSettings(settings)
 
