@@ -2,7 +2,7 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的简单写法；版本号后续按语义化版本发布。
 
-## [未发布]
+## [0.3.2] - 2026-12-29
 
 ### 新增
 
