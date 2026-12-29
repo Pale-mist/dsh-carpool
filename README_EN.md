@@ -162,7 +162,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 
 | Module | Capability |
 |------|------|
-| Reminder engine | Two trigger modes (**time cooldown**: 1 minute – 30 days; **message-interval**: every N messages with a time fallback), three delivery modes (round-robin / random / all-due-at-once), per-shot cap, one-shot reminders (auto-close after delivery) |
+| Reminder engine | Two trigger modes (**time cooldown**: 1 minute – 30 days; **message-interval**: every N messages with a time fallback), three delivery modes (round-robin / random / all-due-at-once), per-shot cap, one-shot reminders (auto-close after delivery; UI switch currently only on AI-Notes entries) |
 | Fixed template | `【顺风车】Name: one-liner` (AI sources use `【顺风车·AI记】`), shared header/footer; **suffix is customizable** (change or clear it in global settings; default "use only if needed, no reply required"); the one-liner has no character limit — ~40 chars is only a suggestion (longer saves fine, just a token hint, never truncated or blocked); names kept fully, never truncated |
 | Entry table | Three sources: plugin (auto-scanned, names read-only), local (hand-filled, editable), AI Notes (AI-written); switches, deletion (two-step confirm), trigger mode & identity (see below) |
 | Per-conversation scope | Independent cooldowns/cycles per conversation; "default all / only my checked entries / mute this conversation"; reset-to-default with re-timing |
@@ -269,7 +269,7 @@ Each entry is a card:
 | Field | Description |
 |------|------|
 | Reminder switch | See next section; checked = participates in reminders |
-| Name | Plugin entries read the plugin's name (read-only); local entries are editable |
+| Name | Plugin entries read the plugin's name (read-only, kept in full); local entries are editable (hand-filled names cap at 60 chars — a hard guard) |
 | One-liner (`line`) | The hint the model sees (counts body only, not header/footer); live counter `n/40` is a **suggestion, not a limit** — over 40 just turns red with "more text costs more tokens"; **still saves, never truncated, never blocked** (want to teach the model usage or command lines? write them right in, any length) |
 | Trigger mode | **Time** (default) / **Message-interval**, radio switch; switching zeroes that entry's message counters in all conversations |
 | Cooldown / interval params | Time mode: 1 minute–30 days (input with minute/hour/day unit switching); message-interval mode: N messages (1–999) + fallback window (0–30 days, 0 = off) |
@@ -841,6 +841,7 @@ No dependency. dsh-carpool **by default** provides no tools and proxies no calls
 | Deleted entries referenced in scopes | Clear/delete also removes their ids from `scopes`/`states` — no dangling references |
 | One draft box | Only one draft record at a time (new summarize/import replaces it); a yellow banner in the dialog says so |
 | DSH versions | **tested working on 0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1** (rc.5 in a desktop sandbox, 0.4.0-rc.1 in a CLI Web sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed — found an incompatibility? [Open an Issue](https://github.com/Pale-mist/dsh-carpool-memory/issues) |
+| Hard limits vs soft hints | **Server truly rejects**: cooldown 1–43200 min, interval 1–999 messages, fallback 0–43200 min, local names over 60 chars, AI memos over 60 chars / standing instructions / over 50 memos / AI cooldown under 1h, disabling-deleting the AI-Notes hub, editing plugin entry names — that's the whole list; **everything else is a hint only**: one-liner length, suffix length, copied full docs — nothing is blocked or truncated |
 | Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model edit or remove existing entries itself (the one exception is `ai_note` after a human enables AI Notes: it can only add memos, under stricter validation) |
 
 ---
