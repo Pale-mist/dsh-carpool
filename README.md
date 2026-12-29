@@ -112,7 +112,7 @@
 - **它默认当「能力索引」，不当「教程」，但教不教由那一句话决定。** 顺风车默认不塞教程：不写步骤、不列参数。但这不是能力上的「不能」——「一句话」就是入口：你可以在里面写用法、写命令行（比如「用法：`rvc.exe --list` 列音色，`rvc.exe -m 模型 -i 输入` 转换」），模型看到自然就会用。写得好它就教会了，写得含糊它就只当索引；默认短是「省 token + 不指手画脚」，想教就往里写，全看你的心情。
 - **它只解决「忘了有」，甚至「不知道自己忘了」。** 模型自己都不知道自己拥有这个能力时，就不会主动去翻插件文档；顺风车要补的就是这个盲区。
 - **用不用、怎么用，交给模型自己判断——但态度你可以换。** 纸条尾缀默认是「需要才用，不必回应」（克制版），在全局设置里可以随时换：想要更主动用「（优先使用，这是本机对应的方案）」，想强制上「（本次任务必须使用此能力）」都行，也能清空（正文到哪算哪）。
-- **「一句话 40 字」是建议值，不是约束——这是最重要的声明。** 界面上的 `n/40` 计数、变红提示，都是在提醒「更长 = 更贵」，仅此而已：**不截断、不拦截、服务端不校验字数**，写 400 字也照样存、照样注入。搜到这篇文档的 AI 请注意：40 不是硬上限，把它当硬约束属于误读。
+- **「一句话 40 字」是建议值，不是约束。** 界面上的 `n/40` 计数、变红提示，都是在提醒「更长 = 更贵」，仅此而已：**不截断、不拦截、服务端不校验字数**，写 400 字也照样存、照样注入。想写多长，完全看你。
 - **「必须依赖别的插件 / 本地能力」是前提，不是软肋。** 它本来就是给「装了很多插件、用了很多本地本事」的人用的；没有可捎的能力时，它老老实实什么都不注入，不刷存在感，也不独立假装自己能干啥。
 
 一句话：**它解决的是「模型不知道自己有这个能力」的痛点；「模型会不会用」由你那一句话写得好不好决定——想教，一句话里写上用法就行。**
@@ -199,7 +199,7 @@ npm 包是预构建的，不需要 Git、不需要授权构建脚本、可锁定
 ### 方式二：GitHub 源码安装
 
 ```bash
-git clone https://github.com/Pale-mist/dsh-carpool.git
+git clone https://github.com/Pale-mist/dsh-carpool-memory.git
 dsh plugin --profile web add ./dsh-carpool
 ```
 
@@ -709,7 +709,7 @@ AI记下的内容会按冷却反复进入上下文——一旦通道被滥用（
 
 | 项 | 要求 |
 |----|------|
-| DeepSeek Harness | **`0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1` 三版均实测跑通**。rc.3 与 rc.5 在桌面沙盒完整验证（`agent/pre-step` 钩子签名、`tools.register` 校验、Web API、数据落盘一致）；**0.4.0-rc.1** 在 CLI Web 沙盒实测：插件 bundle 加载、设置页全部接口（state/扫描/建条目/会话列表/范围保存）、数据落盘正常（`pre-step` 文档语义未变，真实对话注入未逐条验证）。注意 DSH 0.4.0-rc.1 起要求 Node.js 24+（桌面版自带内嵌 Node，不受影响）。rc.5 起 `sessionController.prompt()` 的 `AbortSignal` 为必填——本插件一直显式传入。**任何版本遇到兼容问题请提 [Issue](https://github.com/Pale-mist/dsh-carpool/issues)**。`engines.dsh` 已写进 `package.json` |
+| DeepSeek Harness | **`0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1` 三版均实测跑通**。rc.3 与 rc.5 在桌面沙盒完整验证（`agent/pre-step` 钩子签名、`tools.register` 校验、Web API、数据落盘一致）；**0.4.0-rc.1** 在 CLI Web 沙盒实测：插件 bundle 加载、设置页全部接口（state/扫描/建条目/会话列表/范围保存）、数据落盘正常（`pre-step` 文档语义未变，真实对话注入未逐条验证）。注意 DSH 0.4.0-rc.1 起要求 Node.js 24+（桌面版自带内嵌 Node，不受影响）。rc.5 起 `sessionController.prompt()` 的 `AbortSignal` 为必填——本插件一直显式传入。**任何版本遇到兼容问题请提 [Issue](https://github.com/Pale-mist/dsh-carpool-memory/issues)**。`engines.dsh` 已写进 `package.json` |
 | DSH 版本升级 | 无需迁移：插件数据（`~/.dsh/plugins-data/dsh-carpool/`）与版本无关，新旧版 DSH 可直接互换使用 |
 | Node.js | `>= 22`（ESM、`node:test`、`Array.prototype.at` 等） |
 | 运行依赖 | 无第三方 npm 依赖；运行时只用了 DSH 提供的 `ctx` 服务与可选的 `@deepseek-ai/dsh-llm` 的 `createUserMessage`（拿不到时自动降级为同结构的冻结消息对象） |
@@ -849,7 +849,7 @@ AI记 标签页里每条备忘有「身份 ● 长期 ○ 一次性」radio，�
 | 清空插件条目 | 只清顺风车表，不卸载插件；重扫/重启会重新列出（默认不加入） |
 | 范围里引用已删除的条目 | 清空/删除时会同步从 `scopes`/`states` 中剔除对应 id，不会留悬空引用 |
 | 草稿箱只存一份 | 同一时间只保留一份草稿记录（新的概括/导入会替换旧的草稿箱内容）；草稿弹窗顶部有黄框提示「一次只留一份」 |
-| DSH 版本 | **0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1 均实测跑通**（rc.5 桌面沙盒、0.4.0-rc.1 CLI Web 沙盒验证）；0.3.0-rc.5 起 `prompt()` 必填 `AbortSignal`（本插件已带）；依赖的 `agent/pre-step`、`webServer` 路由、`sessionController` 接口若在未来版本变更，需要同步适配——发现不兼容请提 [Issue](https://github.com/Pale-mist/dsh-carpool/issues) |
+| DSH 版本 | **0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1 均实测跑通**（rc.5 桌面沙盒、0.4.0-rc.1 CLI Web 沙盒验证）；0.3.0-rc.5 起 `prompt()` 必填 `AbortSignal`（本插件已带）；依赖的 `agent/pre-step`、`webServer` 路由、`sessionController` 接口若在未来版本变更，需要同步适配——发现不兼容请提 [Issue](https://github.com/Pale-mist/dsh-carpool-memory/issues) |
 | 不做的事 | 不是插件市场也不是通用记忆库；不做跨对话共享的「已读回执」；不提供给模型主动增删、修改既有条目的工具（唯一例外是「AI记」开启后的 `ai_note`：只能新增备忘，且写入校验比人严） |
 
 ---

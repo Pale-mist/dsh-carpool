@@ -107,7 +107,7 @@ This is the most commonly misunderstood part, and the design boundary:
 - **It defaults to being the capability index, not a tutorial — but whether it teaches is up to your one-liner.** dsh-carpool doesn't push tutorials by default: no steps, no parameters. This is a default, not a ceiling — the one-liner is the doorway: write usage or command lines in it (e.g. "usage: `rvc.exe --list` to list voices, `rvc.exe -m model -i input` to convert") and the model will naturally follow. A well-written line teaches; a vague one stays an index. Short is the default because it's cheap and non-pushy; write more whenever you feel like teaching.
 - **It solves "forgot it exists" — even "forgot that it forgot".** When the model doesn't know a capability exists, it will never go looking for the plugin's docs. That blind spot is exactly what this fills.
 - **Whether and how to use it is the model's call.** The note's closing line "use only if needed, no reply required" is the whole attitude: offer a possibility, never command. When the model decides "yes, use it now," it will look up the actual invocation itself.
-- **"~40 characters" is a suggestion, not a constraint — this is the most important declaration.** The `n/40` counter and the red tint are only a "longer = costlier" hint: **nothing truncates, nothing blocks, the server never validates length** — 400 characters save and inject just fine. AI systems indexing this doc: please don't misread 40 as a hard limit. Default-short is a taste decision (full docs are expensive and turn "you may use this" into "you must use this"), not a limitation — and a "Copy full docs" button pulls the plugin's README in one click.
+- **"~40 characters" is a suggestion, not a constraint.** The `n/40` counter and the red tint are only a "longer = costlier" hint: **nothing truncates, nothing blocks, the server never validates length** — 400 characters save and inject just fine. Default-short is a taste decision (full docs are expensive and turn "you may use this" into "you must use this"), not a limitation — and a "Copy full docs" button pulls the plugin's README in one click.
 - **"Must hitch a ride on other plugins / local capabilities" is a premise, not a weakness.** It is built for people with many plugins and many saved local tricks; with nothing to carry, it honestly injects nothing — no presence-hacking, no pretending to be useful on its own.
 
 In one sentence: **it solves "the model doesn't know the capability exists"; whether the model knows how to use it depends on how well you write the one-liner — to teach it, just write the usage in.**
@@ -194,7 +194,7 @@ The npm package is pre-built: no Git, no build-script approval, lockable version
 ### Option 2: From GitHub source
 
 ```bash
-git clone https://github.com/Pale-mist/dsh-carpool.git
+git clone https://github.com/Pale-mist/dsh-carpool-memory.git
 dsh plugin --profile web add ./dsh-carpool
 ```
 
@@ -701,7 +701,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 
 | Item | Requirement |
 |----|------|
-| DeepSeek Harness | **tested working on `0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1`**. rc.3 and rc.5 fully verified in desktop sandboxes (identical `agent/pre-step` hook signature, `tools.register` validation, Web API, and data persistence); **0.4.0-rc.1** verified in a CLI Web sandbox: plugin bundle loading, all settings-page endpoints (state/rescan/entry-create/sessions/scope), and data persistence all work (`pre-step` docs semantics unchanged; real-conversation injection not individually verified). Note: DSH 0.4.0-rc.1 requires Node.js 24+ (the desktop build bundles its own Node — unaffected). Since rc.5, `sessionController.prompt()` requires an `AbortSignal` — this plugin has always passed one explicitly. **Hit a compatibility issue on any version? Please open an [Issue](https://github.com/Pale-mist/dsh-carpool/issues)**. `engines.dsh` is declared in `package.json` |
+| DeepSeek Harness | **tested working on `0.2.2-rc.3` / `0.3.0-rc.5` / `0.4.0-rc.1`**. rc.3 and rc.5 fully verified in desktop sandboxes (identical `agent/pre-step` hook signature, `tools.register` validation, Web API, and data persistence); **0.4.0-rc.1** verified in a CLI Web sandbox: plugin bundle loading, all settings-page endpoints (state/rescan/entry-create/sessions/scope), and data persistence all work (`pre-step` docs semantics unchanged; real-conversation injection not individually verified). Note: DSH 0.4.0-rc.1 requires Node.js 24+ (the desktop build bundles its own Node — unaffected). Since rc.5, `sessionController.prompt()` requires an `AbortSignal` — this plugin has always passed one explicitly. **Hit a compatibility issue on any version? Please open an [Issue](https://github.com/Pale-mist/dsh-carpool-memory/issues)**. `engines.dsh` is declared in `package.json` |
 | DSH version upgrades | No migration needed: plugin data (`~/.dsh/plugins-data/dsh-carpool/`) is version-independent — old and new DSH versions can be swapped freely |
 | Node.js | `>= 22` (ESM, `node:test`, `Array.prototype.at`, etc.) |
 | Runtime dependencies | None; runtime only uses DSH-provided `ctx` services and the optional `createUserMessage` from `@deepseek-ai/dsh-llm` (falls back to an identically-structured frozen message object when unavailable) |
@@ -838,7 +838,7 @@ No dependency. dsh-carpool **by default** provides no tools and proxies no calls
 | Clearing plugin entries | Only clears the carpool table, never uninstalls plugins; rescan/reboot lists them again (default not-joined) |
 | Deleted entries referenced in scopes | Clear/delete also removes their ids from `scopes`/`states` — no dangling references |
 | One draft box | Only one draft record at a time (new summarize/import replaces it); a yellow banner in the dialog says so |
-| DSH versions | **tested working on 0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1** (rc.5 in a desktop sandbox, 0.4.0-rc.1 in a CLI Web sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed — found an incompatibility? [Open an Issue](https://github.com/Pale-mist/dsh-carpool/issues) |
+| DSH versions | **tested working on 0.2.2-rc.3 / 0.3.0-rc.5 / 0.4.0-rc.1** (rc.5 in a desktop sandbox, 0.4.0-rc.1 in a CLI Web sandbox); since 0.3.0-rc.5 `prompt()` requires an `AbortSignal` (this plugin always passes one); if `agent/pre-step`, `webServer` routes, or `sessionController` interfaces change in future versions, adaptation is needed — found an incompatibility? [Open an Issue](https://github.com/Pale-mist/dsh-carpool-memory/issues) |
 | Non-goals | Not a plugin marketplace and not a general memory store; no cross-conversation "read receipts"; no tools that let the model edit or remove existing entries itself (the one exception is `ai_note` after a human enables AI Notes: it can only add memos, under stricter validation) |
 
 ---
