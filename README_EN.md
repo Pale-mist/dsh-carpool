@@ -27,7 +27,7 @@
 - [UI Preview](#ui-preview)
 - [How It Differs From a Reminder Bot](#how-it-differs-from-a-reminder-bot)
 - [How It Differs From Prompt-Stuffing](#how-it-differs-from-prompt-stuffing)
-- [It Solves "Forgot It Exists", Not "How To Use It"](#it-solves-forgot-it-exists-not-how-to-use-it)
+- [It Solves "Forgot It Exists" — How To Use It Is Your Call](#it-solves-forgot-it-exists--how-to-use-it-is-your-call)
 - [The Problem It Solves](#the-problem-it-solves)
 - [What It Does and Doesn't Do](#what-it-does-and-doesnt-do)
 - [Feature List](#feature-list)
@@ -100,7 +100,7 @@ In one sentence: a global prompt is a **bulletin board shared by every task**; d
 
 ---
 
-## It Solves "Forgot It Exists", Not "How To Use It"
+## It Solves "Forgot It Exists" — How To Use It Is Your Call
 
 This is the most commonly misunderstood part, and the design boundary:
 
@@ -775,7 +775,7 @@ dsh-carpool/
 ## FAQ
 
 **Q: Why does the model forget installed plugins in long conversations?**
-Context windows are finite — tool descriptions get squeezed out by later turns and wiped by compaction. If the model never proactively invoked it, it genuinely "doesn't know it exists". This is the blind spot dsh-carpool fills: it solves "forgot it exists", not "how to use it".
+Context windows are finite — tool descriptions get squeezed out by later turns and wiped by compaction. If the model never proactively invoked it, it genuinely "doesn't know it exists". This is the blind spot dsh-carpool fills: "forgot it exists" is covered; "how to use it" is your call — the one-liner teaches the method, the suffix sets the drive.
 
 **Q: Why not just stuff the tool list into every turn?**
 You could — but it costs tokens every turn and turns "you may use this" into a "you must use this" wall of instructions, which is off-mission for a reminder. Worse, it destroys isolation: with a global prompt, all tasks share one lump of rules and prompts bleed between parallel tasks; dsh-carpool keeps timing and scope per conversation, so A's reminders never leak into B's context. It picks the least-recently-reminded entries per cooldown and delivers only one or two short lines.
