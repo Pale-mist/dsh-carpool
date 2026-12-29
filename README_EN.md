@@ -1,4 +1,4 @@
-# dsh-carpool: Zero-Awareness Capability Heartbeat Injection
+# dsh-carpool-memory: Zero-Awareness Capability Heartbeat Injection
 
 > **Not a reminder bot — a hitchhiking mechanism that lets an AI remember its tools when it should, and stay quiet when it shouldn't.**
 >
@@ -186,7 +186,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 
 ```bash
 # replace "web" with your profile name
-dsh plugin --profile web add dsh-carpool
+dsh plugin --profile web add dsh-carpool-memory
 ```
 
 The npm package is pre-built: no Git, no build-script approval, lockable versions. Re-run the same command to upgrade.
@@ -791,7 +791,7 @@ A memo channel for the AI itself (off by default; a human must enable it): the m
 No. Everything lives in `~/.dsh/plugins-data/dsh-carpool/` (four JSON files; copying them to the same path on a new machine completes migration). No internet access at runtime; the only outbound action is the user message sent when you personally trigger "Summarize".
 
 **Q: Is uninstalling / disabling a hassle?**
-No. Temporarily: flip a regular entry's reminder switch (the AI Notes hub entry's switch is locked — to stop AI Notes you must turn the whole feature off); fully uninstall: remove `dsh-carpool` from the DSH plugin directory and optionally delete the data directory — no leftover processes, no timers.
+No. Temporarily: flip a regular entry's reminder switch (the AI Notes hub entry's switch is locked — to stop AI Notes you must turn the whole feature off); fully uninstall: remove `dsh-carpool-memory` from the DSH plugin directory and optionally delete the data directory — no leftover processes, no timers.
 
 **Q: How do message-interval and time cooldown relate? Will it remind twice?**
 With "message-interval", time becomes a fallback: normally it reminds every N messages; if the user leaves too long and the count never builds up, a forced reminder fires past the fallback window. The same entry gets exactly one reminder per round (whichever comes first; the counter resets after delivery) — never twice.
@@ -845,4 +845,4 @@ No dependency. dsh-carpool **by default** provides no tools and proxies no calls
 
 ## License
 
-[MIT](LICENSE) © dsh-carpool contributors
+[MIT](LICENSE) © dsh-carpool-memory contributors

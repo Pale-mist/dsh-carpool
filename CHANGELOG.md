@@ -2,6 +2,12 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的简单写法；版本号后续按语义化版本发布。
 
+## [0.3.3] - 2026-12-29
+
+### 变更
+
+- **npm 包与 GitHub 仓库更名**：`dsh-carpool` → `dsh-carpool-memory`（解决「解决记忆问题的插件搜不到 memory 词条」的尴尬）。安装命令更新为 `dsh plugin --profile web add dsh-carpool-memory`；description / keywords 加入 memory 词根。**插件内部标识不变**：数据目录（~/.dsh/plugins-data/dsh-carpool/）、Web 路由前缀（/dsh-carpool/*）、DSH_CARPOOL_DATA_DIR 环境变量均保持原样——装新版不需要迁移任何数据，老安装目录改名注册即可。
+
 ## [0.3.2] - 2026-12-29
 
 ### 新增

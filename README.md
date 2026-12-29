@@ -1,10 +1,10 @@
-# 顺风车 · dsh-carpool：零感知能力心跳注入
+# 顺风车 · dsh-carpool-memory：零感知能力心跳注入
 
 [**English version (英文版说明) → README\_EN.md**](README_EN.md)
 
 > **不是提醒器，是让 AI 在该想起来时想起来、该闭嘴时闭嘴的搭车机制。**
 >
-> 顺风车（dsh-carpool）是给 DeepSeek Harness（DSH）做的 **「零感知能力心跳注入」** 插件：你发新消息、模型要开口的前一瞬间，它顺手看一眼本地小账本，把「好久没提过」的本地能力（已装插件 / 你自己记的本事）按固定模板悄悄塞一句进上下文。你不说话它完全不动：没有定时器、没有后台请求、不主动发消息，平时也**不调用任何模型**——零感知、零常驻、运行时零模型开销。
+> 顺风车（dsh-carpool-memory） DeepSeek Harness（DSH）做的 **「零感知能力心跳注入」** 插件：你发新消息、模型要开口的前一瞬间，它顺手看一眼本地小账本，把「好久没提过」的本地能力（已装插件 / 你自己记的本事）按固定模板悄悄塞一句进上下文。你不说话它完全不动：没有定时器、没有后台请求、不主动发消息，平时也**不调用任何模型**——零感知、零常驻、运行时零模型开销。
 
 **核心术语：零感知能力心跳注入**（Zero-Awareness Capability Heartbeat Injection）——「零感知」指用户与模型都不说话时它完全不存在；「心跳」指只在真人开口那一刻跳一下、现算谁到点了；「能力注入」指把本地能力的一句话提示贴在本轮消息末尾，不碰系统提示。下文统一用这个说法。
 
@@ -191,7 +191,7 @@
 
 ```bash
 # 把 web 换成你的 profile 名
-dsh plugin --profile web add dsh-carpool
+dsh plugin --profile web add dsh-carpool-memory
 ```
 
 npm 包是预构建的，不需要 Git、不需要授权构建脚本、可锁定版本；后续升级重新执行同一命令即可。
@@ -753,7 +753,7 @@ npm test
 ## 项目结构
 
 ```
-dsh-carpool/
+dsh-carpool-memory/
 ├── package.json          # 包清单：engines、exports、dsh.bundle / dsh.client 声明
 ├── cordis.patch.yml      # bundle 补丁层：激活宿主半边与网页半边（id: carpool）
 ├── README.md             # 本文件（GitHub 规范版说明，中文）
@@ -802,7 +802,7 @@ dsh-carpool/
 不会。全部数据在本机 `~/.dsh/plugins-data/dsh-carpool/`（四个 JSON 文件，拷到新机器同位置即完成迁移）；运行时不访问外网，唯一出网行为是你亲手触发的「一键概括」发的那条用户消息。
 
 **Q：卸载 / 停用麻烦吗？**
-不麻烦。临时停用：关普通条目上的提醒开关（AI记 的入口条目开关是锁死的，想停 AI记 只能整个关闭它）；彻底卸载：从 DSH 插件目录移除 `dsh-carpool` 即可，数据目录可手动删除——无残留进程、无定时任务。
+不麻烦。临时停用：关普通条目上的提醒开关（AI记 的入口条目开关是锁死的，想停 AI记 只能整个关闭它）；彻底卸载：从 DSH 插件目录移除 `dsh-carpool-memory` 即可，数据目录可手动删除——无残留进程、无定时任务。
 
 **Q：消息间隔提醒和时间冷却是什么关系？会不会提醒两次？**
 选「按消息间隔」时，时间自动降级为兜底：正常情况按「每 N 条消息提醒一次」走；如果人离开太久、消息数一直攒不够，超过兜底时长就强制提醒一次。同一轮里同一个插件有且只有一条提醒（谁先满足走谁，提醒后计数归零），绝不会一个插件写两回。
@@ -856,4 +856,4 @@ AI记 标签页里每条备忘有「身份 ● 长期 ○ 一次性」radio，�
 
 ## License
 
-[MIT](LICENSE) © dsh-carpool contributors
+[MIT](LICENSE) © dsh-carpool-memory contributors
