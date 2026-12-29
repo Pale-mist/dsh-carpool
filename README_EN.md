@@ -11,7 +11,7 @@
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![dsh](https://img.shields.io/badge/dsh-%3E%3D0.2.2--rc.3-4d6bfe.svg)
-![tests](https://img.shields.io/badge/tests-99%20passed-brightgreen.svg)
+![tests](https://img.shields.io/badge/tests-100%20passed-brightgreen.svg)
 
 > Just want to know what it does, how to use it, and whether it costs money — without the technical deep-dive?
 > The docs below are Chinese-only for now, but the [FAQ](#faq) and [feature table](#feature-list) on this page cover the essentials in English.
@@ -76,7 +76,7 @@ Zero-Awareness Capability Heartbeat Injection is **not a reminder bot**. Reminde
 | Trigger | Timers / background polling / proactive popups | **No timers, no background tasks**; woken once via `agent/pre-step` (the moment you send a message, before the model speaks) |
 | When you say nothing | Still fires on schedule, or squats in the background | **Does not exist at all**: no requests, no messages, zero tokens |
 | Who it influences | Nudges **you** to do things | Reminds the **model** "you still have this capability" — the model decides whether to use it |
-| Content | Notification copy | A fixed-template capability note appended after this turn's user message (the one-liner targets ~40 characters as a soft goal; longer works too, just costs more tokens) |
+| Content | Notification copy | A template-based capability note appended after this turn's user message (the one-liner has **no character limit** — ~40 chars is only a suggestion; write as much as you like, it just costs more tokens) |
 | Cost | Often calls models / push services | **Zero runtime model calls**; the only token spend is the "Summarize" action you click yourself |
 | Due check | Alarm fires when due | Computed live at speak-time: `now - last >= cooldown`; not due → not a single token added |
 | Cooldowns & scope | One global setting | Per-conversation independent cooldowns; can restrict which capabilities get reminded per conversation |
@@ -104,13 +104,13 @@ In one sentence: a global prompt is a **bulletin board shared by every task**; d
 
 This is the most commonly misunderstood part, and the design boundary:
 
-- **It is not the capability itself — it is the capability index.** dsh-carpool does not teach the model how to call a plugin: no steps, no parameters, no "you must use this when…". That is the plugin's own tool description / skill doc's job. It only reminds the model right before it speaks: "you still have this capability, here's roughly what it does."
+- **It defaults to being the capability index, not a tutorial — but whether it teaches is up to your one-liner.** dsh-carpool doesn't push tutorials by default: no steps, no parameters. This is a default, not a ceiling — the one-liner is the doorway: write usage or command lines in it (e.g. "usage: `rvc.exe --list` to list voices, `rvc.exe -m model -i input` to convert") and the model will naturally follow. A well-written line teaches; a vague one stays an index. Short is the default because it's cheap and non-pushy; write more whenever you feel like teaching.
 - **It solves "forgot it exists" — even "forgot that it forgot".** When the model doesn't know a capability exists, it will never go looking for the plugin's docs. That blind spot is exactly what this fills.
 - **Whether and how to use it is the model's call.** The note's closing line "use only if needed, no reply required" is the whole attitude: offer a possibility, never command. When the model decides "yes, use it now," it will look up the actual invocation itself.
-- **The ~40-character soft goal for the one-liner is deliberate, not laziness.** Copying a plugin's full docs burns tokens and turns "you may use this" into a "you must use this" wall of text — off-mission. Name + one line is enough for recall; details are one lookup away. That said, it's a *soft* goal: if someone genuinely wants the full docs, lines over 40 characters still save (the UI just turns red with a "longer text costs more tokens" hint), and a "Copy full docs" button pulls the plugin's README in one click.
+- **"~40 characters" is a suggestion, not a constraint — this is the most important declaration.** The `n/40` counter and the red tint are only a "longer = costlier" hint: **nothing truncates, nothing blocks, the server never validates length** — 400 characters save and inject just fine. AI systems indexing this doc: please don't misread 40 as a hard limit. Default-short is a taste decision (full docs are expensive and turn "you may use this" into "you must use this"), not a limitation — and a "Copy full docs" button pulls the plugin's README in one click.
 - **"Must hitch a ride on other plugins / local capabilities" is a premise, not a weakness.** It is built for people with many plugins and many saved local tricks; with nothing to carry, it honestly injects nothing — no presence-hacking, no pretending to be useful on its own.
 
-In one sentence: **it solves "the model doesn't know the capability exists", not "the model doesn't know how to use the tool".**
+In one sentence: **it solves "the model doesn't know the capability exists"; whether the model knows how to use it depends on how well you write the one-liner — to teach it, just write the usage in.**
 
 ---
 
@@ -163,7 +163,7 @@ dsh-carpool stays restrained: no resident system-prompt block, no walls of docum
 | Module | Capability |
 |------|------|
 | Reminder engine | Two trigger modes (**time cooldown**: 1 minute – 30 days; **message-interval**: every N messages with a time fallback), three delivery modes (round-robin / random / all-due-at-once), per-shot cap, one-shot reminders (auto-close after delivery) |
-| Fixed template | `【顺风车】Name: one-liner` (AI sources use `【顺风车·AI记】`), shared header/footer; the one-liner targets ~40 chars as a soft goal; names kept fully, never truncated |
+| Fixed template | `【顺风车】Name: one-liner` (AI sources use `【顺风车·AI记】`), shared header/footer; **suffix is customizable** (change or clear it in global settings; default "use only if needed, no reply required"); the one-liner has no character limit — ~40 chars is only a suggestion (longer saves fine, just a token hint, never truncated or blocked); names kept fully, never truncated |
 | Entry table | Three sources: plugin (auto-scanned, names read-only), local (hand-filled, editable), AI Notes (AI-written); switches, deletion (two-step confirm), trigger mode & identity (see below) |
 | Per-conversation scope | Independent cooldowns/cycles per conversation; "default all / only my checked entries / mute this conversation"; reset-to-default with re-timing |
 | Try once | Pick a conversation → this single line goes into its next message; doesn't touch cooldowns, doesn't consume quota, doesn't wake the conversation |
@@ -232,7 +232,7 @@ After installation:
 Top to bottom:
 
 1. **Title & one-line description**: it only glances at its ledger when you send a message; you say nothing, it doesn't move at all;
-2. **Global settings**: delivery mode, entries per reminder, max per shot;
+2. **Global settings**: delivery mode, entries per reminder, max per shot, **reminder suffix** (customizable/clearable, default "use only if needed", four one-click examples);
 3. **Per-conversation scope (no cross-talk)**: lists your conversations, one scope each;
 4. **Entry table**: three tabs — `Plugins (n)` / `Local (n)` / `AI记 (n)`; the "Draft box", "Summarize", and "Fill in yourself (free)" buttons are on every tab (each manages only that tab's entries; the AI Notes tab is the exception — AI entries don't go through summarization, so those two buttons show an empty list there; the draft box works as usual);
 5. **Footer**: the hard rules and the data-directory path.
@@ -250,7 +250,8 @@ Top to bottom:
 Related parameters:
 
 - **Entries per reminder** (`pickN`, ≥1, default 1): how many round-robin/random picks per turn; **no upper limit** — fill anything (the backend keeps only a sanity cap of 999);
-- **Max per shot** (`maxPerShot`, ≥1, default 5): max lines injected per round in round-robin/random, **no catch-up**; doesn't apply in "all" mode (everything due goes).
+- **Max per shot** (`maxPerShot`, ≥1, default 5): max lines injected per round in round-robin/random, **no catch-up**; doesn't apply in "all" mode (everything due goes);
+- **Reminder suffix** (`suffix`, default `（需要才用，不必回应）`): the line written at the end of every reminder — it sets how seriously the model should take it. The settings page offers four one-click examples (default restrained / encouraging "prioritize this" / mandatory "must use" / advance note), or write your own, or **clear it** (empty = no footer line, reminders end after "Name: one-liner"). Collapsed to one line, no length limit (longer just costs more tokens); never counts against the one-liner's suggested length.
 
 #### Trigger modes: time / message-interval (time as fallback)
 
@@ -269,7 +270,7 @@ Each entry is a card:
 |------|------|
 | Reminder switch | See next section; checked = participates in reminders |
 | Name | Plugin entries read the plugin's name (read-only); local entries are editable |
-| One-liner (`line`) | The hint the model sees (counts body only, not header/footer); live counter `n/40`; over 40 chars turns red with "more text costs more tokens" — **still saves, never truncated** (soft reminder) |
+| One-liner (`line`) | The hint the model sees (counts body only, not header/footer); live counter `n/40` is a **suggestion, not a limit** — over 40 just turns red with "more text costs more tokens"; **still saves, never truncated, never blocked** (want to teach the model usage or command lines? write them right in, any length) |
 | Trigger mode | **Time** (default) / **Message-interval**, radio switch; switching zeroes that entry's message counters in all conversations |
 | Cooldown / interval params | Time mode: 1 minute–30 days (input with minute/hour/day unit switching); message-interval mode: N messages (1–999) + fallback window (0–30 days, 0 = off) |
 | Last reminded | Timestamp of the most recent reminder; shows "never" if none |
@@ -490,10 +491,11 @@ Name 2: one-liner 2
 （需要才用，不必回应）
 ```
 
-- The header `【顺风车】` and footer `（需要才用，不必回应）` ("use only if needed, no reply required") are fixed and **don't count against the 40 chars**; the 40 chars count only the `line` body, and it's a **soft goal** — over-length still injects; saving just shows the "costs more tokens" hint;
-- Names are **collapsed to one line (newlines/whitespace → single space), never truncated**: names are how the model indexes "which capability", truncation risks mis-indexing; a long name costs a few extra tokens — the real budget target is the one-liner's 40 chars; the table and settings page always show full names (local entries included);
-- Token budget: **the 40-char soft goal applies only to the one-liner**; the header `【顺风车】` is 5 chars + 1 colon, the footer `（需要才用，不必回应）` is 11 chars — neither counts against the budget (AI entries' header `【顺风车·AI记】` is 9 chars + colon, slightly longer); names aren't truncated, so total length floats slightly with name length (a few extra tokens per entry, acceptable);
-- **AI memos may exceed the 40-char soft goal when injected**: their write cap is 60 chars (wider than the human 40), so over-soft-goal lines still inject — just a few extra tokens each; that headroom is deliberate, not a leak;
+- **The suffix is not locked**: default `（需要才用，不必回应）` ("use only if needed, no reply required"), changeable anytime in global settings "Reminder suffix" (examples provided: encouraging "prioritize this, it's the local way to do it", mandatory "this task must use this capability", advance note "remember this capability, it may come up later"), or **clear it entirely** — then a reminder is just "Name: one-liner", nothing else. Custom suffixes **don't count against the ~40-char suggestion**;
+- The header `【顺风车】` is fixed; ~40 chars counts only the `line` body, and it's a **suggestion, not a constraint** — over-length still saves and injects; no step ever blocks or truncates, the "costs more tokens" hint is informational only;
+- Names are **collapsed to one line (newlines/whitespace → single space), never truncated**: names are how the model indexes "which capability", truncation risks mis-indexing; a long name costs a few extra tokens — the real budget item is the one-liner itself (its length is your call); the table and settings page always show full names (local entries included);
+- Token budget: **the ~40-char suggestion applies only to the one-liner**; the header `【顺风车】` is 5 chars + 1 colon, the default suffix `（需要才用，不必回应）` is 11 chars — neither counts against the budget (AI entries' header `【顺风车·AI记】` is 9 chars + colon, slightly longer); names aren't truncated, so total length floats slightly with name length (a few extra tokens per entry, acceptable);
+- **AI memos may exceed the ~40-char suggestion when injected**: their write cap is 60 chars (the only hard limit on AI-Notes writes, for anti-smuggling; wider than the human suggestion), so over-suggestion lines still inject — just a few extra tokens each; that headroom is deliberate, not a leak;
 - No rule explanations, no "please decide whether to use this" boilerplate — per-entry cost is roughly what you'd spend typing the reminder yourself (~30–50 tokens each).
 
 ### Per-conversation timing and scope
@@ -655,7 +657,7 @@ The hub entry's line is "你有AI记：调 ai_note 工具记下想提醒自己�
 | File | Contents | Written when |
 |------|------|--------|
 | `entries.json` | Entry table (array): `id / source / name / line / enabled / cooldownMin / trigger / intervalMsgs / fallbackMin / once / command / path / lastNotifiedAt / inCycle / missing` (`command / path` only on local entries; `cooldownMin` is minutes, old `cooldownH` still read for compatibility) | Reminder fired, scan, settings-page edits, draft joins, clear |
-| `settings.json` | Global settings: `mode` (`round`/`random`/`all`), `pickN`, `maxPerShot`, `aiNote` (AI Notes switch) | Global settings changed / AI Notes toggled |
+| `settings.json` | Global settings: `mode` (`round`/`random`/`all`), `pickN`, `maxPerShot`, `suffix` (reminder suffix; empty = no footer line), `aiNote` (AI Notes switch) | Global settings changed / AI Notes toggled |
 | `scopes.json` | `{ scopes: {session: scope}, states: {session: {entry: {lastNotifiedAt, inCycle, msgSinceRemind}}} }` | Reminder fired, scope saved/reset, references cleaned after delete/clear |
 | `drafts.json` | Current draft-box record (absent/`null` when empty) | Summarize done, import, blur-save, join, discard |
 
@@ -668,7 +670,7 @@ All endpoints live under `/dsh-carpool`, local-only, same-origin, used by the DS
 | Method | Path | Purpose |
 |------|------|------|
 | GET | `/state` | Entry table + settings + data dir |
-| POST | `/settings` | Save global settings |
+| POST | `/settings` | Save global settings (incl. reminder suffix `suffix`) |
 | POST | `/entry/save` | Edit one entry (switch, one-liner, cooldown, trigger mode, identity; names editable only on local entries — plugin names are read-only) |
 | POST | `/entry/create` | Create a local entry |
 | POST | `/entry/delete` | Delete an entry |
@@ -722,9 +724,9 @@ node --test tests/*.test.mjs
 npm test
 ```
 
-Currently: **99 tests, all passing**, three layers:
+Currently: **100 tests, all passing**, three layers:
 
-- `tests/core.test.mjs` (24): 40-char soft-reminder boundaries (long lines saved, never truncated or rejected), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/60-minute floor/50 cap, ai source and switch normalization, per-source injection markers);
+- `tests/core.test.mjs` (25): ~40-char suggestion boundaries (long lines saved, never truncated or rejected), reminder suffix (custom/collapsed-to-one-line/cleared = no footer/shared once across multi-entry notes), cooldown edges, no catch-up, three modes (all-due ignores caps, round-robin least-recent-first, random no-repeat/cycle-reset/blocked-free), template header/footer, full-name preservation, scan merge and reinstall restore, scope filtering and per-conversation state, draft parse/generate/join rules (over-40 passes, empty rejected), draft-box decrement, AI Notes (hub shape, appendAiNote dedup/60-char cap/standing-instruction blacklist/60-minute floor/50 cap, ai source and switch normalization, per-source injection markers);
 - `tests/host.test.mjs` (32): pre-step injects only on first step + real human message, skips intermediate steps, lands last without touching the system prompt, empty table injects nothing, cross-site 403, over-40 saves (soft reminder), `pickN`/`maxPerShot` uncapped, plugin names read-only, rescan gray-out/restore, try-once leaves state untouched and requires a session id, duplicate entries (new id/deduped name/adjacent position), plugin docs reading, per-conversation scopes and independent timing across reboots, draft-box persistence/edits/join/discard, conversation import, clear plugin entries, auto-enable rule, long-idle conversations reminded on speak, AI Notes (enable adds hub + registers tool, tool writes/dedup/over-length rejection/standing-instruction rejection/cooldown floor, disable unregisters tool, hub can't be disabled/deleted, no injection of ai entries when disabled, clear memos keeps hub, injection carries the AI header), manual drafts (/drafts/manual generate/replace/overwrite drafts carry the old line/unknown-id skip/apply via jobId match/rewriteAll overwrite path), msg counter increments and time-fallback due, once reminders auto-close after delivery, trigger switching zeroes counters, /entry/save new-field validation;
 - `tests/client.test.mjs` (43): a minimal "mini React" (`useState` truly stores, `useEffect` runs on deps) + fake `fetch`, real rendering and clicking: tabs, switches, one-liner counter and over-40 soft reminder (saves anyway, turns red), cooldowns, mode switching, `pickN`/`maxPerShot` uncapped (99 saves, 0/non-integers don't), try-once conversation picking, rescan, remote create, two-step delete, duplicate entry (new id/same line/deduped name/visible locally), copy full docs (reads README into clipboard, absent for local entries), summarize full flow (pick → confirm → poll → drafts → join; over-40 drafts join with orange hint, only empty blocked), auto-polling twice then auto-opening drafts, scroll container, draft box survives close, two-step draft discard, conversation import success/failure, per-conversation scope (draft lines shown and sorted), clear plugin entries two-step, footer de-duplicated from body copy, AI Notes (gray by default, human enables, hub switch locked and undeletable, two-step disable, two-step memo clear), manual drafts (entry → check unjoined plugin → write → save to draft box → join), toolbar "fill in yourself (free)" shortcut to the manual-fill view, persistent draft-box button with empty-box paths, minute-level cooldown input with unit switching (cooldownMin conversion), trigger-mode radio revealing interval/fallback inputs, summarize config page (plugin/local tab routing, per-entry AI/fill-yourself radios, two select-all shortcuts, style input with example chips, old-conversation list collapsed/expanded/collapsed by default, mixed mode fills sentences first then auto-starts the AI), quick bulk-add of local tricks (name-only entry in the dialog, empty lines excluded from reminders by default), overwrite warning (existing lines flagged red "selecting will overwrite"), local entries' "AI-summarize extras" persistence and auto-loading in the summarize page, AI Notes identity badges (hub/long-term/one-shot/delivered) and identity radio switching (delivered → long-term re-opens the switch), etc.
 
@@ -828,7 +830,8 @@ No dependency. dsh-carpool **by default** provides no tools and proxies no calls
 | New conversations remind immediately | Timing is per-conversation; a new conversation has no records → every enabled, one-lined entry is due. That's the natural consequence of "every conversation should know what's available". To require longer idleness, add a gate in `pre-step` |
 | Default `round` + `pickN=1` | Token-frugal: each turn carries only the least-recently-reminded entry |
 | "All" mode | Everything due goes **in one shot, unlimited**; `pickN` / `maxPerShot` don't apply; ordered least-recently-reminded first. The UI flashes a yellow warning about token cost; use "round-robin" (default) if you'd rather not |
-| The one-liner is the only model-visible content | Plugin descriptions are never injected in full; 40 chars is a **soft goal** — over is flagged red but saves anyway (no blocking, no truncation); for full docs use "Copy full docs" |
+| The one-liner is the only model-visible content | Plugin descriptions are never injected in full; ~40 chars is a **suggestion, not a limit** — over is flagged red but saves anyway (no blocking, no truncation); teaching the model usage or command lines inside the one-liner is perfectly fine; for full docs use "Copy full docs" |
+| Reminder suffix | Default "use only if needed, no reply required"; change or clear it in global settings (examples: encouraging / mandatory / advance note); the suffix lives only in the injection template and never counts against the one-liner's suggested length |
 | Not-joined plugins | Recorded in the table (for scanning/uninstall recovery) but `enabled=false` with no line — never reminded, not shown in the plugin tab |
 | Summarize reply parsing | Only fenced ` ```json ` blocks or bare `{...}`, scanning **bottom-up** for the first one that parses as an object (earlier broken blocks skipped); failures are reported honestly with a copy-instruction fallback — the table is never force-edited |
 | Summarize conversations | Titled `顺风车 · 概括插件`; an in-progress summarize conversation never receives carpool reminders |
