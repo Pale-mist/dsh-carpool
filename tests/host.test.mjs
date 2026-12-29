@@ -259,7 +259,7 @@ test('接口：读状态 / 存设置 / 改条目（40 字不让存、插件名�
     { name: 'dsh-speak-up', installed: true, availability: 'profile', meta: { title: { zh: '主动搭话', en: 'Speak up' } } },
     { name: 'dsh-other', installed: true, availability: 'profile', meta: {} },
     { name: 'dsh-uninstalled', installed: false, availability: 'missing' },
-    { name: 'dsh-carpool', installed: true, availability: 'profile', meta: { title: '顺风车' } },
+    { name: 'dsh-carpool-memory', installed: true, availability: 'profile', meta: { title: '顺风车' } },
   ]
   const { ctx, routes } = makeFakeCtx({ bundles })
   apply(ctx)
