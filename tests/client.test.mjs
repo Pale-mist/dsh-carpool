@@ -519,7 +519,7 @@ const exports = captured.factory((name) => {
 // ========== 测试 ==========
 
 test('模块 id / 只依赖 slots / 挂到 settings.section 且叫「顺风车」', () => {
-  assert.equal(captured.id, 'dsh-carpool')
+  assert.equal(captured.id, 'dsh-carpool-memory')
   assert.deepEqual(exports.inject, ['slots'])
   let reg = null
   exports.apply({

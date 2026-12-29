@@ -89,6 +89,36 @@ test('提醒尾缀：默认原文案；自定义生效；压成一行；清空 =
   assert.equal(renderInjection(['', ''], '（必须调用）'), '')
 })
 
+test('条目级尾缀：覆盖全局；混合尾缀分组渲染（每组自带尾、同类型不重复头）；同尾共享旧行为', () => {
+  // 条目 suffix 覆盖全局
+  assert.equal(
+    renderInjection([{ name: '心脏监测', line: '盯心率', suffix: '（本次任务必须使用此能力）' }], '（需要才用，不必回应）'),
+    `${HEAD}心脏监测：盯心率\n（本次任务必须使用此能力）`,
+  )
+  // 同尾（含跟随全局）→ 旧格式共享一个尾行
+  const same = renderInjection([
+    { name: 'A', line: '一' },
+    { name: 'B', line: '二', suffix: '（需要才用，不必回应）' },
+  ])
+  assert.equal(same.split(TAIL).length - 1, 1)
+  // 混合尾缀 → 分组，每组自带尾，普通条目连续出现只带一次头
+  const mixed = renderInjection([
+    { name: '梗百科', line: '查梗' },
+    { name: '心脏监测', line: '盯心率', suffix: '（本次任务必须使用此能力）' },
+    { name: '截图工具', line: '抠字', suffix: '（本次任务必须使用此能力）' },
+  ])
+  assert.ok(mixed.includes(`${HEAD}梗百科：查梗\n（需要才用，不必回应）`), '默认尾缀组带共享头和自己的尾')
+  assert.ok(mixed.includes('心脏监测：盯心率\n截图工具：抠字\n（本次任务必须使用此能力）'), '同尾连续条目合并成组、共享一个尾')
+  // 条目空串 = 不带尾缀（混合时该组无尾行）
+  const none = renderInjection([{ name: '安静条目', line: '别啰嗦', suffix: '' }, { name: 'B', line: '二' }])
+  assert.ok(none.startsWith(`${HEAD}安静条目：别啰嗦`), '空尾缀组排在最前时不带尾行')
+  assert.ok(!none.includes('别啰嗦\n（'), '空尾缀组后面不跟尾行')
+  // normalizeEntry：字符串压一行；null / 未设置 = 无字段（跟随全局）
+  const e = normalizeEntry({ id: 'x', suffix: '  多  行\n尾缀  ' })
+  assert.equal(e.suffix, '多 行 尾缀')
+  assert.equal('suffix' in normalizeEntry({ id: 'x', suffix: null }), false)
+  assert.equal('suffix' in normalizeEntry({ id: 'x' }), false)
+})
 test('到点判断：开关 / 空 line / 未安装 / 冷却边界 / null 即到点', () => {
   assert.equal(isDue(entry(), T0), true)
   assert.equal(isDue(entry({ enabled: false }), T0), false)

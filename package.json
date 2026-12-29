@@ -1,6 +1,6 @@
 {
   "name": "dsh-carpool-memory",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "顺风车 dsh-carpool：面向 DeepSeek Harness 的 AI 记忆插件（memory plugin）——零感知能力心跳注入，解决 AI 的记忆 / 遗忘问题：该想起来时想起来、该闭嘴时闭嘴。每对话独立提醒不串台、零后台零 token、分钟级冷却、消息间隔触发、AI记（长期/一次性）。",
   "license": "MIT",
   "type": "module",
